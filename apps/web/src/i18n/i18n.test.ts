@@ -1,5 +1,6 @@
+import { Settings } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import { t } from './index'
+import { setLocale, t } from './index'
 
 describe('t()', () => {
   it('looks up nested keys and fills variables', () => {
@@ -8,5 +9,13 @@ describe('t()', () => {
   })
   it('leaves unknown variables visible instead of printing undefined', () => {
     expect(t('site.book.title')).toBe('Book at {name}')
+  })
+})
+
+describe('setLocale()', () => {
+  it('keeps Luxon on the app locale instead of the browser one', () => {
+    expect(Settings.defaultLocale).toBe('en')
+    setLocale('xx')
+    expect(Settings.defaultLocale).toBe('en')
   })
 })

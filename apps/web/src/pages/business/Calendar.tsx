@@ -143,16 +143,16 @@ function Legend() {
   return (
     <ul aria-label={t('business.calendar.legend')} className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
       <li className="flex items-center gap-1.5">
-        <span aria-hidden className="size-3 rounded-sm bg-clay-50 outline outline-1 outline-[rgb(70_52_34/0.15)]" />
+        <span aria-hidden className="h-3.5 w-5 rounded-[3px] bg-clay-50 shadow-[inset_0_0_0_1px_rgb(70_52_34/0.15)]" />
         {t('business.calendar.available')}
       </li>
       <li className="flex items-center gap-1.5">
-        <span aria-hidden className="size-3 rounded-sm bg-clay-300/70" />
+        <span aria-hidden className="h-3.5 w-5 rounded-[3px] bg-clay-300/70" />
         {t('business.calendar.unavailable')}
       </li>
       {statuses.map((s) => (
         <li key={s} className="flex items-center gap-1.5">
-          <span aria-hidden className={cn('size-3 rounded-sm border-l-2', STATUS_BLOCK[s])} />
+          <span aria-hidden className={cn('h-3.5 w-5 rounded-[3px] border-l-[3px] shadow-[inset_0_0_0_1px_rgb(70_52_34/0.12)]', STATUS_BLOCK[s])} />
           {t(`common.status.${s}`)}
         </li>
       ))}

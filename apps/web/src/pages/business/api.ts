@@ -314,9 +314,8 @@ export function useIntegrations() {
   return useQuery({ queryKey: bizKey(id, 'integrations'), queryFn: ({ signal }) => get<IntegrationsData>(`${base(id)}/integrations`, signal) })
 }
 
-export function useCategories() {
-  return useQuery({ queryKey: ['categories'], queryFn: ({ signal }) => get<CategoryDto[]>('/categories', signal), staleTime: 10 * 60_000 })
-}
+/** Shared with the public pages (same ['categories'] cache). */
+export { useCategories } from '../public/queries'
 
 /**
  * Mutation that refreshes every query of this business (and the signed-in user, whose memberships

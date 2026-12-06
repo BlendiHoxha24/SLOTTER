@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { resourceSchema, serviceSchema, staffSchema, staffServicesSchema, updateResourceSchema, updateServiceSchema, updateStaffSchema } from '@slotter/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { config } from '../config.js';
-import { AuthGuard, BusinessScoped, CurrentUser, Permission } from '../auth/guards.js';
+import { AuthGuard, BusinessScoped, CurrentMembership, CurrentUser, Permission, type ResolvedMembership } from '../auth/guards.js';
 import type { AuthUser } from '../auth/session.js';
 import { AuditService } from '../common/audit.service.js';
 import { randomToken, sha256 } from '../common/crypto.js';
@@ -11,6 +11,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { PrismaService, type Tx } from '../prisma/prisma.service.js';
 
 const INVITE_TTL_MS = 7 * 86_400_000;
+const inviteTokenSchema = z.object({ token: z.string().min(16).max(128) });
 
 /** Ensures every ID belongs to this business (prevents cross-tenant linking). */
 async function assertOwned(tx: Tx, model: 'staffProfile' | 'service' | 'resource', businessId: string, ids: string[]) {
@@ -34,7 +35,7 @@ export class TeamController {
   // ---------- Staff ----------
   @Get('staff')
   @Permission('member')
-  async staff(@Param('businessId') businessId: string) {
+  async staff(@Param('businessId') businessId: string, @CurrentMembership() m: ResolvedMembership) {
     const rows = await this.prisma.staffProfile.findMany({
       where: { businessId },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -47,7 +48,8 @@ export class TeamController {
     return rows.map((s) => ({
       id: s.id, displayName: s.displayName, title: s.title, bio: s.bio, isActive: s.isActive, sortOrder: s.sortOrder, customHours: s.customHours,
       serviceIds: s.services.map((x) => x.serviceId),
-      account: s.member ? { email: s.member.user.email, name: s.member.user.name, role: s.member.role, canManageAllAppointments: s.member.canManageAllAppointments, canViewCustomers: s.member.canViewCustomers } : null,
+      // Login e-mails and permission flags are for the owner; colleagues see names only.
+      account: s.member && m.role === 'OWNER' ? { email: s.member.user.email, name: s.member.user.name, role: s.member.role, canManageAllAppointments: s.member.canManageAllAppointments, canViewCustomers: s.member.canViewCustomers } : null,
       pendingInviteExpiresAt: s.invites[0]?.expiresAt.toISOString() ?? null,
     }));
   }
@@ -111,7 +113,8 @@ export class TeamController {
       this.prisma.staffInvite.create({ data: { businessId, staffId, tokenHash: sha256(token), expiresAt: new Date(Date.now() + INVITE_TTL_MS) } }),
     ]);
     await this.audit.log({ actorId: user.id, businessId, action: 'staff.invited', entityType: 'StaffProfile', entityId: staffId });
-    return { url: `${config().APP_URL}/invite/${token}`, expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString() };
+    // The token travels in the fragment and request bodies, never in a path or query that gets logged.
+    return { url: `${config().APP_URL}/invite#token=${token}`, expiresAt: new Date(Date.now() + INVITE_TTL_MS).toISOString() };
   }
 
   // ---------- Services ----------
@@ -217,16 +220,17 @@ export class TeamController {
 export class InviteController {
   constructor(private readonly prisma: PrismaService, private readonly notifications: NotificationsService, private readonly audit: AuditService) {}
 
-  @Get(':token')
-  async preview(@Param('token') token: string) {
+  @Post('preview')
+  @HttpCode(200)
+  async preview(@Body({ schema: inviteTokenSchema }) { token }: z.output<typeof inviteTokenSchema>) {
     const inv = await this.prisma.staffInvite.findUnique({ where: { tokenHash: sha256(token) }, include: { business: { select: { name: true } }, staff: { select: { displayName: true } } } });
     if (!inv || inv.acceptedAt || inv.expiresAt < new Date()) throw new AppError('INVITE_INVALID', 'This invite link is invalid or has expired. Ask the owner for a new one.', 404);
     return { businessName: inv.business.name, staffName: inv.staff.displayName, expiresAt: inv.expiresAt.toISOString() };
   }
 
-  @Post(':token/accept')
+  @Post('accept')
   @HttpCode(200)
-  async accept(@Param('token') token: string, @CurrentUser() user: AuthUser) {
+  async accept(@Body({ schema: inviteTokenSchema }) { token }: z.output<typeof inviteTokenSchema>, @CurrentUser() user: AuthUser) {
     return this.prisma.$transaction(async (tx) => {
       const inv = await tx.staffInvite.findUnique({ where: { tokenHash: sha256(token) }, include: { staff: true } });
       if (!inv || inv.acceptedAt || inv.expiresAt < new Date()) throw new AppError('INVITE_INVALID', 'This invite link is invalid or has expired. Ask the owner for a new one.', 404);

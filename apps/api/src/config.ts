@@ -14,6 +14,8 @@ const schema = z.object({
   /** Comma-separated origins allowed for CORS and Origin checks. */
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  /** Secret Netlify signs proxied requests with (netlify.toml `signed`). When set, other requests are refused. */
+  PROXY_SIGNING_SECRET: z.string().min(32).optional(),
   COOKIE_SECURE: bool.optional(),
   /** 32-byte key, base64. Encrypts OAuth tokens at rest. Required to enable Google. */
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
@@ -31,7 +33,9 @@ export type AppConfig = z.infer<typeof schema> & { corsOrigins: string[]; isProd
 let cached: AppConfig | null = null;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = schema.safeParse(env);
+  // Hosting dashboards often store an unset optional value as an empty string: treat it as unset.
+  const present = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ''));
+  const parsed = schema.safeParse(present);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid environment configuration: ${issues}`);

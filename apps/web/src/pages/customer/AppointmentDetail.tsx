@@ -1,4 +1,4 @@
-import type { AppointmentDto, AppointmentEventDto } from '@slotter/shared'
+import type { AppointmentDto, AppointmentEventDto, AvailabilityDto } from '@slotter/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarPlus, Mail, Phone } from 'lucide-react'
 import { DateTime } from 'luxon'
@@ -7,13 +7,13 @@ import { Link, useParams } from 'react-router'
 import { DayStrip, SlotGrid } from '../../components/booking/SlotPicker'
 import { Button, ButtonLink } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
-import { EmptyState, ErrorState, Notice, Skeleton, StatusBadge } from '../../components/ui/Feedback'
+import { EmptyState, ErrorState, ErrorText, Notice, Skeleton, StatusBadge } from '../../components/ui/Feedback'
 import { TextField } from '../../components/ui/Field'
 import { useToast } from '../../components/ui/Toast'
 import { t } from '../../i18n'
-import { ApiError, get, post } from '../../lib/api'
+import { ApiError, get, post, qs } from '../../lib/api'
 import { dateTime, duration, longDate, money, span, time, todayIn, zoneLabel } from '../../lib/format'
-import { useAvailability, usePublicBusiness } from '../public/queries'
+import { usePublicBusiness } from '../public/queries'
 
 type Detail = AppointmentDto & { events: AppointmentEventDto[] }
 
@@ -214,7 +214,8 @@ function CancelDialog({ a, open, onClose }: { a: Detail; open: boolean; onClose:
       onClose()
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') refresh()
+      // Any conflict (stale version, status changed, too late) means our copy is out of date.
+      if (e instanceof ApiError && e.status === 409) refresh()
     },
   })
   return (
@@ -235,7 +236,7 @@ function CancelDialog({ a, open, onClose }: { a: Detail; open: boolean; onClose:
       }
     >
       <div className="flex flex-col gap-4">
-        {cancel.isError && <Notice tone="error">{cancel.error instanceof ApiError && cancel.error.code === 'VERSION_CONFLICT' ? t('customer.detail.stale') : cancel.error.message}</Notice>}
+        {cancel.isError && <Notice tone="error">{cancel.error instanceof ApiError && cancel.error.code === 'VERSION_CONFLICT' ? t('customer.detail.stale') : <ErrorText error={cancel.error} />}</Notice>}
         <TextField label={t('customer.detail.cancelReason')} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} optional />
       </div>
     </Dialog>
@@ -252,7 +253,15 @@ function RescheduleDialog({ a, onClose }: { a: Detail; onClose: () => void }) {
     return d < todayIn(zone) ? todayIn(zone) : d
   })
   const [pick, setPick] = useState<string | null>(null)
-  const slots = useAvailability(a.businessSlug, a.serviceId, a.staffId, date)
+  // Times for this booking specifically: same staff, its own duration/prep/buffer, its own slot
+  // not counted as busy. 409 (no longer active, too late, business or service unavailable) means
+  // the appointment cannot be moved any more.
+  const slots = useQuery({
+    queryKey: ['me', 'appointments', a.id, 'slots', date],
+    queryFn: ({ signal }) => get<AvailabilityDto>(`/me/appointments/${a.id}/slots${qs({ date })}`, signal),
+    staleTime: 15_000,
+  })
+  const blocked = slots.error instanceof ApiError && slots.error.status === 409 ? slots.error : null
   const move = useMutation({
     mutationFn: () => post<AppointmentDto>(`/me/appointments/${a.id}/reschedule`, { startsAt: pick!, staffId: a.staffId, expectedVersion: a.version }),
     onSuccess: () => {
@@ -265,7 +274,7 @@ function RescheduleDialog({ a, onClose }: { a: Detail; onClose: () => void }) {
         setPick(null)
         void slots.refetch()
       }
-      if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') refresh()
+      if (e instanceof ApiError && e.status === 409) refresh()
     },
   })
   const visible = slots.data?.slots.filter((s) => s.startsAt !== a.startsAt)
@@ -281,7 +290,7 @@ function RescheduleDialog({ a, onClose }: { a: Detail; onClose: () => void }) {
           <Button variant="ghost" onClick={onClose}>
             {t('common.actions.cancel')}
           </Button>
-          <Button variant="primary" disabled={!pick} loading={move.isPending} onClick={() => move.mutate()}>
+          <Button variant="primary" disabled={!pick || Boolean(blocked)} loading={move.isPending} onClick={() => move.mutate()}>
             {pick ? t('customer.detail.rescheduleConfirm', { time: `${dateTime(pick, zone)}` }) : t('customer.detail.reschedule')}
           </Button>
         </>
@@ -290,7 +299,7 @@ function RescheduleDialog({ a, onClose }: { a: Detail; onClose: () => void }) {
       <div className="flex flex-col gap-4">
         {move.isError && (
           <Notice tone={move.error instanceof ApiError && move.error.code === 'SLOT_UNAVAILABLE' ? 'warning' : 'error'}>
-            {move.error instanceof ApiError && move.error.code === 'VERSION_CONFLICT' ? t('customer.detail.stale') : move.error.message}
+            {move.error instanceof ApiError && move.error.code === 'VERSION_CONFLICT' ? t('customer.detail.stale') : <ErrorText error={move.error} />}
           </Notice>
         )}
         <DayStrip
@@ -302,7 +311,23 @@ function RescheduleDialog({ a, onClose }: { a: Detail; onClose: () => void }) {
             setPick(null)
           }}
         />
-        <SlotGrid zone={zone} slots={visible} value={pick} onChange={setPick} loading={slots.isPending} error={slots.error} onRetry={() => slots.refetch()} />
+        {blocked ? (
+          <Notice tone="warning">
+            <p>{blocked.message}</p>
+            <Button
+              size="sm"
+              className="mt-2"
+              onClick={() => {
+                refresh()
+                onClose()
+              }}
+            >
+              {t('customer.detail.closeAndReload')}
+            </Button>
+          </Notice>
+        ) : (
+          <SlotGrid zone={zone} slots={visible} value={pick} onChange={setPick} loading={slots.isPending} error={slots.error} onRetry={() => slots.refetch()} />
+        )}
         <p className="text-xs text-ink-muted">{t('customer.detail.timezone', { zone: zoneLabel(zone) })}</p>
       </div>
     </Dialog>

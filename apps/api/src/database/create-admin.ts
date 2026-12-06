@@ -33,9 +33,20 @@ async function main() {
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
-      await prisma.user.update({ where: { id: existing.id }, data: { platformRole: 'ADMIN', isActive: true } });
-      await prisma.auditLog.create({ data: { actorId: existing.id, action: 'admin.bootstrap_promoted', entityType: 'User', entityId: existing.id } });
-      console.log(`Promoted existing account ${email} to ADMIN.`);
+      // E-mail ownership is never verified, so anyone could have registered this address first.
+      // Promote only when the operator proves they know the account's password, and end every
+      // session that existed before (an attacker's session must not become an admin session).
+      if (existing.deletedAt) throw new Error('That account was deleted. Use another e-mail address.');
+      const password = process.env.ADMIN_PASSWORD || (await ask(`An account for ${email} exists. Its password: `, true));
+      if (!(await bcrypt.compare(password, existing.passwordHash))) {
+        throw new Error('Password does not match the existing account. Nothing was changed. If you did not create this account, someone else did: use another e-mail address.');
+      }
+      await prisma.$transaction([
+        prisma.user.update({ where: { id: existing.id }, data: { platformRole: 'ADMIN', isActive: true } }),
+        prisma.session.deleteMany({ where: { userId: existing.id } }),
+        prisma.auditLog.create({ data: { actorId: existing.id, action: 'admin.bootstrap_promoted', entityType: 'User', entityId: existing.id } }),
+      ]);
+      console.log(`Promoted existing account ${email} (created ${existing.createdAt.toISOString()}) to ADMIN. Its sessions were ended; sign in again.`);
       return;
     }
     const name = process.env.ADMIN_NAME || (await ask('Admin name: ')) || 'Administrator';

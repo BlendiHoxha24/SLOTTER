@@ -14,13 +14,19 @@ export default function Customers() {
   const q = params.get('q') ?? ''
   const page = Math.max(1, Number(params.get('page')) || 1)
   const [search, setSearch] = useState(q)
+  // Follow the URL when it changes from outside (back button), so the debounce does not re-push.
+  const [prevQ, setPrevQ] = useState(q)
+  if (q !== prevQ) {
+    setPrevQ(q)
+    setSearch(q)
+  }
   const searchId = useId()
   const { zone } = useBizZone()
   const list = useCustomers(q, page)
 
   useEffect(() => {
     if (search.trim() === q) return
-    const h = setTimeout(() => setParams(search.trim() ? { q: search.trim() } : {}), 350)
+    const h = setTimeout(() => setParams(search.trim() ? { q: search.trim() } : {}, { replace: true }), 350)
     return () => clearTimeout(h)
   }, [search, q, setParams])
 

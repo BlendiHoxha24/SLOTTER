@@ -74,7 +74,12 @@ function ProfileForm({ b }: { b: BusinessDetail }) {
   )
   const form = useForm({ resolver: zodResolver(profileFormSchema), defaultValues: defaults })
   const { register, handleSubmit, formState, reset } = form
-  useEffect(() => reset(defaults), [defaults, reset])
+  // Take fresh server values only while there are no unsaved edits (a refetch caused by the other
+  // form must not wipe this one); after this form's own save, reset(v) clears dirtiness first.
+  const { isDirty } = formState
+  useEffect(() => {
+    if (!isDirty) reset(defaults)
+  }, [defaults, isDirty, reset])
   const save = useBizMutation((body: Record<string, unknown>, bid) => patch(manageUrl(bid), body), { success: t('business.settings.profileSaved'), quiet: true, refreshMe: true })
   const e = formState.errors
 
@@ -85,7 +90,7 @@ function ProfileForm({ b }: { b: BusinessDetail }) {
         className="flex flex-col gap-4"
         onSubmit={handleSubmit((v) => {
           setFormError(null)
-          save.mutate({ ...v, categoryId: v.categoryId || null }, { onError: (err) => setFormError(applyServerErrors(err, form.setError, PROFILE_FIELDS)) })
+          save.mutate({ ...v, categoryId: v.categoryId || null }, { onSuccess: () => reset(v), onError: (err) => setFormError(applyServerErrors(err, form.setError, PROFILE_FIELDS)) })
         })}
       >
         {formError && <Notice tone="error">{formError}</Notice>}
@@ -279,7 +284,12 @@ function PolicyForm({ b }: { b: BusinessDetail }) {
   }, [b])
   const form = useForm({ resolver: zodResolver(policyFormSchema), defaultValues: defaults })
   const { register, handleSubmit, formState, control, reset } = form
-  useEffect(() => reset(defaults), [defaults, reset])
+  // Take fresh server values only while there are no unsaved edits (a refetch caused by the other
+  // form must not wipe this one); after this form's own save, reset(v) clears dirtiness first.
+  const { isDirty } = formState
+  useEffect(() => {
+    if (!isDirty) reset(defaults)
+  }, [defaults, isDirty, reset])
   const save = useBizMutation((body: Record<string, unknown>, bid) => patch(manageUrl(bid, '/policy'), body), { success: t('business.settings.policySaved'), quiet: true })
   const e = formState.errors
   const [mode, pending, notice] = useWatch({ control, name: ['confirmationMode', 'pendingExpiryMinutes', 'cancellationNoticeMinutes'] })
@@ -295,6 +305,7 @@ function PolicyForm({ b }: { b: BusinessDetail }) {
           const { minAdvanceValue, minAdvanceUnit, ...rest } = v
           const body = { ...rest, minAdvanceMinutes: Math.round(minAdvanceUnit === 'hours' ? minAdvanceValue * 60 : minAdvanceValue) }
           save.mutate(body, {
+            onSuccess: () => reset(v),
             onError: (err) => setFormError(applyServerErrors(err, (path, er) => form.setError((path === 'minAdvanceMinutes' ? 'minAdvanceValue' : path) as Parameters<typeof form.setError>[0], er), [...Object.keys(policyFormSchema.shape), 'minAdvanceMinutes'])),
           })
         })}

@@ -51,6 +51,7 @@ export const business = {
     deactivatedPublish: 'This business was deactivated by the platform administrators, so it cannot be published.',
     stepDone: '(done)',
     stepTodo: '(to do)',
+    allDone: 'All {total} setup steps are done',
     steps: {
       profile: 'Business profile and category',
       staff: 'Add a staff member',

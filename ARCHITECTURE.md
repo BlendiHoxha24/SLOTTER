@@ -39,7 +39,7 @@ resolved them are recorded.
 | Role | Key decisions / concerns | Outcome |
 | --- | --- | --- |
 | CTO | Monolith vs services; one auth system; one component source | Modular monolith; own auth in the API; Tailwind design system without a third-party component kit |
-| Product manager | Journeys: discover → book → manage; owner onboarding in under 10 minutes; single-person business | Guided 6-step onboarding; owner can be their own staff member; acceptance criteria in `SPEC.md` |
+| Product manager | Journeys: discover → book → manage; owner onboarding in under 10 minutes; single-person business | Guided 4-step onboarding; owner can be their own staff member; acceptance criteria in `SPEC.md` |
 | UI/UX designer | Surrealism + neumorphism without losing contrast | Tokenised design system; neumorphic depth only on surfaces, never as the sole affordance; visible focus rings; 4.5:1 text contrast |
 | Frontend engineer | Routing, server state, forms | React Router (data-less SPA mode), TanStack Query for all server state, React Hook Form + shared Zod schemas |
 | Backend engineer | Validation, errors, versioning | `/api/v1` prefix; Zod via Nest `StandardSchemaValidationPipe`; one exception filter with a stable error shape `{ error: { code, message, details? } }` |
@@ -224,44 +224,50 @@ match the `slotter_csrf` cookie.
 
 | Area | Endpoints |
 | --- | --- |
-| Health | `GET /health` |
+| Health | `GET /health` (checks the database) |
 | Auth | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`; `GET /auth/me` |
 | Account | `PATCH /account`, `POST /account/password`, `GET /account/export`, `DELETE /account` |
-| Discovery | `GET /categories`, `GET /businesses?q&category&page`, `GET /businesses/featured`, `GET /businesses/:slug` (with services + staff) |
-| Availability | `GET /businesses/:slug/availability?serviceId&staffId|any&date` |
-| Customer bookings | `POST /bookings`, `GET /me/appointments?scope`, `GET /me/appointments/:id`, `POST /me/appointments/:id/cancel`, `POST /me/appointments/:id/reschedule`, `GET /me/appointments/:id/ics` |
+| Discovery | `GET /categories`, `GET /businesses?q&category&page`, `GET /businesses/featured`, `GET /businesses/:slug` (with services, staff, hours) |
+| Availability | `GET /businesses/:slug/availability?serviceId&staffId&date` |
+| Customer bookings | `POST /bookings`, `GET /me/appointments?scope`, `GET /me/appointments/:id`, `GET /me/appointments/:id/slots?date` (times this booking can move to), `POST /me/appointments/:id/cancel`, `POST /me/appointments/:id/reschedule`, `GET /me/appointments/:id/ics` |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read`, `POST /notifications/read-all` |
-| Business (owner) | `POST /manage/businesses`, `GET /manage/businesses`, `GET/PATCH /manage/:businessId`, `POST /manage/:businessId/publish`, `POST /manage/:businessId/media/:kind` |
-| Staff | `GET/POST /manage/:businessId/staff`, `PATCH /manage/:businessId/staff/:staffId`, `POST …/staff/:staffId/invite`, `POST /invites/:token/accept`, `PUT …/staff/:staffId/services` |
-| Services | `GET/POST /manage/:businessId/services`, `PATCH/DELETE …/services/:serviceId` |
+| Business | `POST /businesses` (create, caller becomes owner), `GET /me/businesses`, `GET/PATCH /manage/:businessId`, `PATCH /manage/:businessId/policy`, `POST …/publish`, `POST …/unpublish`, `POST …/media/:kind` |
+| Staff and invites | `GET/POST /manage/:businessId/staff`, `PATCH …/staff/:staffId`, `DELETE …/staff/:staffId/access`, `PUT …/staff/:staffId/services`, `POST …/staff/:staffId/invite`; `POST /invites/preview`, `POST /invites/accept` (token in the body) |
+| Services | `GET/POST /manage/:businessId/services`, `PATCH/DELETE …/services/:serviceId` (delete is a soft delete) |
 | Resources | `GET/POST /manage/:businessId/resources`, `PATCH/DELETE …/resources/:resourceId` |
-| Schedules | `GET/PUT /manage/:businessId/schedule` (business + staff weekly hours and breaks), `GET/POST/DELETE …/special-hours`, `GET/POST/DELETE …/blocked-times` |
-| Appointments | `GET /manage/:businessId/appointments?from&to&staffId&status&q`, `GET …/appointments/:id`, `POST …/appointments/:id/{confirm,reject,cancel,complete,no-show,reschedule,note}`, `GET …/availability` |
+| Schedules | `GET/PUT /manage/:businessId/schedule` (business and staff weekly hours and breaks), `GET/POST …/special-hours`, `DELETE …/special-hours/:id`, `GET/POST …/blocked-times`, `DELETE …/blocked-times/:id` |
+| Appointments | `GET /manage/:businessId/appointments?from&to&staffId&status&q&page`, `GET …/appointments/:id`, `POST …/appointments/:id/reschedule`, `POST …/appointments/:id/{confirm,reject,cancel,complete,no-show}`, `PATCH …/appointments/:id/note`, `GET …/calendar?from&to`, `GET …/slots` (staff-side availability) |
 | Customers | `GET /manage/:businessId/customers?q`, `GET …/customers/:userId`, `PATCH …/customers/:userId` (private note) |
-| Stats | `GET /manage/:businessId/stats?from&to` |
-| Integrations | `GET …/integrations`, `GET …/integrations/google/connect`, `GET /integrations/google/callback`, `PATCH …/integrations/google`, `DELETE …/integrations/google` |
-| Admin | `GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id`, `POST /admin/users/:id/reset-link`, `GET /admin/businesses`, `PATCH /admin/businesses/:id`, `GET/POST/PATCH /admin/categories` , `GET /admin/audit` |
+| Stats | `GET /manage/:businessId/stats?from&to` (owner only) |
+| Integrations | `GET /manage/:businessId/integrations`, `GET …/integrations/google/connect`, `PATCH …/integrations/google`, `DELETE …/integrations/google`; `GET /integrations/google/callback` |
+| Admin | `GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id`, `POST /admin/users/:id/reset-link`, `GET /admin/businesses`, `PATCH /admin/businesses/:id`, `GET/POST /admin/categories`, `PATCH /admin/categories/:id`, `GET /admin/audit` |
 | Media | `GET /media/:id` |
+
+Password-reset and staff-invite links put the token in the URL fragment
+(`/reset-password#token=…`, `/invite#token=…`), so it never reaches server logs, the Netlify proxy
+or a `Referer` header. The page reads it and removes it from the address bar; the API receives
+invite tokens only in request bodies.
 
 ## 8. Frontend routes
 
 | Route | Screen | Access |
 | --- | --- | --- |
-| `/` | Home: product, how it works, categories, featured (real data), pricing, FAQ, contact | public |
-| `/discover` | Search + category filter | public |
-| `/b/:slug` | Business profile | public |
-| `/b/:slug/book` | Booking flow: service → staff → date/time → details → confirm | sign-in at submit |
+| `/` | Home: what SLOTTER does, how it works, categories, featured businesses (real data) | public |
+| `/discover` | Search, category filter, pagination (state in the URL) | public |
+| `/b/:slug` | Business profile: services, team, hours, booking rules, contact | public |
+| `/b/:slug/book` | Booking: service → staff → day and time → confirm; choices kept in the URL | sign-in at confirm |
+| `/for-business`, `/pricing`, `/faq`, `/contact`, `/privacy` | Information pages | public |
 | `/login`, `/register`, `/forgot-password`, `/reset-password` | Auth | public |
-| `/invite/:token` | Accept staff invite | signed in |
-| `/me`, `/me/appointments/:id`, `/me/profile`, `/notifications` | Customer dashboard | signed in |
-| `/onboarding` | Create a business (6 steps) | signed in |
-| `/biz/:businessId/{overview,calendar,appointments,staff,services,resources,schedule,customers,settings,integrations}` | Business dashboard | member (some pages owner-only) |
-| `/admin/{,users,businesses,categories}` | Admin panel | ADMIN |
+| `/invite` | Preview and accept a staff invite (token in the fragment; sign-in or sign-up first) | public, accept signed in |
+| `/me`, `/me/appointments/:id`, `/me/profile`, `/notifications` | Customer area: appointments, cancel/reschedule, profile, password, data export, account deletion | signed in |
+| `/onboarding` | Create a business: profile → services → hours → publish | signed in |
+| `/biz/:businessId/{overview,calendar,appointments,staff,services,resources,schedule,customers,customers/:userId,settings,integrations}` | Business dashboard | member; staff see a restricted set |
+| `/admin/{,users,businesses,categories,audit}` | Admin panel | ADMIN |
 
 Route guards in the SPA are convenience only; the API enforces every rule.
 
 ## 9. Localisation
 
-All UI strings live in `apps/web/src/i18n/en.ts` and are read through `t()`. Adding Albanian means
-adding `sq.ts` with the same keys; formatting of money and dates goes through `Intl` with the
+All UI strings live in `apps/web/src/i18n/en/*.ts` (one file per area) and are read through `t()`. Adding Albanian means
+adding `sq/*.ts` with the same keys (the key type makes a missing key a type error); formatting of money and dates goes through `Intl` with the
 business currency and timezone (defaults EUR and `Europe/Belgrade`, the IANA zone for Kosovo — `Europe/Pristina` is not a valid IANA name).

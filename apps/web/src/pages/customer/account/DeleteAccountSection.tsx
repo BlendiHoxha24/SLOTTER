@@ -92,7 +92,7 @@ function DeleteDialog({ owned, onClose }: { owned: CurrentUser['memberships']; o
               <ul className="mt-2 flex flex-col gap-1">
                 {owned.map((m) => (
                   <li key={m.businessId}>
-                    <Link to={`/biz/${m.businessId}/settings`} className="inline-flex min-h-11 items-center gap-1.5 font-medium underline underline-offset-2">
+                    <Link to={`/biz/${m.businessId}`} className="inline-flex min-h-11 items-center gap-1.5 font-medium underline underline-offset-2">
                       {m.businessName}
                       <ArrowRight className="size-4" aria-hidden />
                     </Link>

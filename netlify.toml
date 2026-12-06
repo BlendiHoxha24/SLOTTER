@@ -1,0 +1,40 @@
+# Netlify: static SPA + same-origin proxy to the API on Render.
+# Proxying /api keeps the session cookie first-party (no third-party cookies, no tokens in JS).
+[build]
+  base = "/"
+  command = "npm ci --include=dev && npm run build:shared && npm run build -w @slotter/web"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Change the host if your Render service has a different name.
+[[redirects]]
+  from = "/api/*"
+  to = "https://slotter-api.onrender.com/api/:splat"
+  status = 200
+  force = true
+  # Netlify signs every proxied request with this secret (site env var, Runtime scope); the API
+  # refuses requests without a valid signature, so its Render address cannot be used directly.
+  signed = "PROXY_SIGNING_SECRET"
+
+# Client-side routes.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+    Strict-Transport-Security = "max-age=31536000"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

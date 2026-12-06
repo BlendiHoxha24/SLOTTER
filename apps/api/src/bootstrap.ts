@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { AllExceptionsFilter } from './common/http-exception.filter.js';
+import { proxySignatureMiddleware } from './common/proxy-signature.js';
 import { config } from './config.js';
 
 /** Builds the configured application (shared by main.ts and the integration tests). */
@@ -16,6 +17,7 @@ export async function createApp() {
   });
   if (c.TRUST_PROXY) app.set('trust proxy', c.TRUST_PROXY);
   app.disable('x-powered-by');
+  app.use(proxySignatureMiddleware(c.PROXY_SIGNING_SECRET));
   app.useBodyParser('json', { limit: '100kb' });
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cookieParser());

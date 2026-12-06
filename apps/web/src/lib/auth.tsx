@@ -54,5 +54,6 @@ export function useMembership(): Membership | null {
 }
 
 export function safeNext(next: string | null, fallback = '/me') {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : fallback
+  // Same-origin paths only: reject `//host` and `/\host`, which browsers treat as another origin.
+  return next && /^\/(?![/\\])/.test(next) ? next : fallback
 }

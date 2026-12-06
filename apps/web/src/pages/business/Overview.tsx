@@ -85,8 +85,9 @@ function OwnerOverview({ b, onOpen }: { b: BusinessDetail; onOpen: (id: string) 
         title={t('business.overview.next')}
         id="next"
         actions={
-          <ButtonLink to="appointments" size="sm" variant="ghost" icon={<ArrowRight className="size-4" aria-hidden />}>
+          <ButtonLink to="appointments" size="sm" variant="ghost">
             {t('business.overview.allAppointments')}
+            <ArrowRight className="size-4" aria-hidden />
           </ButtonLink>
         }
       >
@@ -159,21 +160,42 @@ function Checklist({ b }: { b: BusinessDetail }) {
           </ul>
         </Notice>
       )}
-      <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {STEPS.map((s) => {
-          const ok = b.checklist[s.key]
-          return (
-            <li key={s.key}>
-              <Link to={`/biz/${bid}/${s.path}`} className="surface-flat flex min-h-11 items-center gap-3 px-4 py-2.5 text-sm hover:bg-clay-100">
-                {ok ? <Check className="size-4 shrink-0 text-confirmed" aria-hidden /> : <Circle className="size-4 shrink-0 text-ink-muted" aria-hidden />}
-                <span className={cn('flex-1', ok ? 'text-ink-soft' : 'font-medium text-ink')}>{t(s.label)}</span>
-                <span className="sr-only">{ok ? t('business.overview.stepDone') : t('business.overview.stepTodo')}</span>
-                <ArrowRight className="size-4 shrink-0 text-ink-muted" aria-hidden />
-              </Link>
-            </li>
-          )
-        })}
-      </ol>
+      {done === STEPS.length ? (
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer py-2 text-ink-soft">{t('business.overview.allDone', { total: STEPS.length })}</summary>
+          <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {STEPS.map((s) => {
+              const ok = b.checklist[s.key]
+              return (
+                <li key={s.key}>
+                  <Link to={`/biz/${bid}/${s.path}`} className="surface-flat flex min-h-11 items-center gap-3 px-4 py-2.5 text-sm hover:bg-clay-100">
+                    {ok ? <Check className="size-4 shrink-0 text-confirmed" aria-hidden /> : <Circle className="size-4 shrink-0 text-ink-muted" aria-hidden />}
+                    <span className={cn('flex-1', ok ? 'text-ink-soft' : 'font-medium text-ink')}>{t(s.label)}</span>
+                    <span className="sr-only">{ok ? t('business.overview.stepDone') : t('business.overview.stepTodo')}</span>
+                    <ArrowRight className="size-4 shrink-0 text-ink-muted" aria-hidden />
+                  </Link>
+                </li>
+              )
+            })}
+          </ol>
+        </details>
+      ) : (
+        <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {STEPS.map((s) => {
+            const ok = b.checklist[s.key]
+            return (
+              <li key={s.key}>
+                <Link to={`/biz/${bid}/${s.path}`} className="surface-flat flex min-h-11 items-center gap-3 px-4 py-2.5 text-sm hover:bg-clay-100">
+                  {ok ? <Check className="size-4 shrink-0 text-confirmed" aria-hidden /> : <Circle className="size-4 shrink-0 text-ink-muted" aria-hidden />}
+                  <span className={cn('flex-1', ok ? 'text-ink-soft' : 'font-medium text-ink')}>{t(s.label)}</span>
+                  <span className="sr-only">{ok ? t('business.overview.stepDone') : t('business.overview.stepTodo')}</span>
+                  <ArrowRight className="size-4 shrink-0 text-ink-muted" aria-hidden />
+                </Link>
+              </li>
+            )
+          })}
+        </ol>
+      )}
     </Panel>
   )
 }
@@ -231,20 +253,22 @@ function Trend({ s, zone }: { s: Stats; zone: string }) {
         <span className="font-medium text-ink">{t('business.overview.trendTitle', { n: s.days })}</span>
         <span className="text-sm text-ink-muted">{total === 0 ? t('business.overview.trendEmpty') : t('business.overview.trendSummary', { total, day: fmt(busiest.day), count: busiest.count })}</span>
       </figcaption>
-      <div aria-hidden className="flex h-36 items-end gap-px border-b border-[rgb(70_52_34/0.2)]">
-        {series.map((p) => (
-          <div key={p.day} className="group relative flex h-full flex-1 items-end" title={`${fmt(p.day)}: ${p.count}`}>
-            <div className={cn('w-full rounded-t-[3px] bg-ink-soft/70', p.count === 0 && 'bg-transparent')} style={{ height: `${(p.count / max) * 100}%` }} />
+      {total > 0 && (
+        <>
+          <div aria-hidden className="relative flex h-36 items-end gap-px border-b border-[rgb(70_52_34/0.2)]">
+            <span className="tabular absolute inset-x-0 top-0 border-t border-dashed border-[rgb(70_52_34/0.12)] pt-0.5 text-xs text-ink-muted">
+              {t('business.overview.trendMax')} {max}
+            </span>
+            {series.map((p) => (
+              <div key={p.day} className="group relative flex h-full flex-1 items-end" title={`${fmt(p.day)}: ${p.count}`}>
+                <div className={cn('w-full rounded-t-[3px] bg-ink-soft/70', p.count === 0 && 'bg-transparent')} style={{ height: `${(p.count / max) * 100}%` }} />
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div aria-hidden className="tabular mt-1.5 flex justify-between text-xs text-ink-muted">
-        <span>{fmt(series[0].day)}</span>
-        <span>
-          {t('business.overview.trendMax')} {max}
-        </span>
-        <span>{fmt(series[series.length - 1].day)}</span>
-      </div>
+          <div aria-hidden className="tabular mt-1.5 flex justify-between text-xs text-ink-muted">
+            <span>{fmt(series[0].day)}</span>
+            <span>{fmt(series[series.length - 1].day)}</span>
+          </div>
       <details className="mt-3 text-sm">
         <summary className="min-h-11 cursor-pointer py-2 text-ink-soft">{t('business.overview.trendTable')}</summary>
         <div className="max-h-64 overflow-y-auto">
@@ -270,6 +294,8 @@ function Trend({ s, zone }: { s: Stats; zone: string }) {
           </table>
         </div>
       </details>
+        </>
+      )}
     </figure>
   )
 }

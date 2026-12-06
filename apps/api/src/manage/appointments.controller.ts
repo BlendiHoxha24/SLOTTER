@@ -62,7 +62,8 @@ export class AppointmentsController {
     return {
       ...this.view(a, m),
       events: a.events.map((e) => ({ id: e.id, type: e.type, fromStatus: e.fromStatus, toStatus: e.toStatus, fromStartsAt: e.fromStartsAt?.toISOString() ?? null, toStartsAt: e.toStartsAt?.toISOString() ?? null, note: e.note, actorName: e.actor?.name ?? null, createdAt: e.createdAt.toISOString() })),
-      deliveries: a.deliveries.map((d) => ({ channel: d.channel, status: d.status, event: d.event, detail: d.detail, createdAt: d.createdAt.toISOString() })),
+      // Delivery errors can quote the customer's address, so only people allowed to see customers get the text.
+      deliveries: a.deliveries.map((d) => ({ channel: d.channel, status: d.status, event: d.event, detail: m.canViewCustomers ? d.detail : null, createdAt: d.createdAt.toISOString() })),
     };
   }
 
@@ -139,7 +140,7 @@ export class AppointmentsController {
   async customer(@Param('businessId') businessId: string, @Param('userId', ParseUUIDPipe) userId: string, @CurrentMembership() m: ResolvedMembership) {
     const c = await this.prisma.businessCustomer.findUnique({ where: { businessId_userId: { businessId, userId } }, include: { user: { select: { id: true, name: true, email: true, phone: true } } } });
     if (!c) throw notFound('Customer');
-    const history = await this.prisma.appointment.findMany({ where: { businessId, customerId: userId }, include: appointmentInclude, orderBy: { startsAt: 'desc' }, take: 100 });
+    const history = await this.prisma.appointment.findMany({ where: { businessId, customerId: userId, ...staffScope(m) }, include: appointmentInclude, orderBy: { startsAt: 'desc' }, take: 100 });
     return { userId: c.user.id, name: c.user.name, email: c.user.email, phone: c.user.phone ?? '', privateNote: c.privateNote, bookingsCount: c.bookingsCount, firstBookedAt: c.firstBookedAt.toISOString(), lastBookedAt: c.lastBookedAt.toISOString(), history: history.map((a) => this.view(a, m)) };
   }
 

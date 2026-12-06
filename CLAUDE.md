@@ -31,3 +31,9 @@ Tailwind 4, React Router 8, TanStack Query). Read `ARCHITECTURE.md` first; desig
 - The web never decides availability; it only displays what `/availability` returns.
 - Generated Prisma client is in `apps/api/src/generated` (git-ignored; `prisma generate`).
 - Windows dev machine: no Docker; use the embedded PostgreSQL scripts.
+- E2E: Playwright uses the installed Chrome (`E2E_CHANNEL`, default `chrome`); `signIn` caches
+  sessions in `test-results/.auth/` because sign-in is rate limited (10/min/IP). Do not raise the
+  limit to make tests pass. Demo data: `db:seed:demo` with `SEED_DEMO_PASSWORD` = `E2E_DEMO_PASSWORD`.
+- Dev origins other than 5173 (5174, 4173 preview) must be in `CORS_ORIGINS` or mutations get
+  `CSRF_REJECTED`.
+- Deploy config: `render.yaml` (API), `netlify.toml` (web, `/api` proxy, CSP), `.github/workflows/ci.yml`.

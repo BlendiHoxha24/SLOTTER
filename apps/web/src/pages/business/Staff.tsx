@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { staffSchema } from '@slotter/shared'
 import { Link2, Pencil, Plus, UserMinus, Users } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
@@ -12,7 +13,7 @@ import { t } from '../../i18n'
 import { del, patch, post, put } from '../../lib/api'
 import { longDate } from '../../lib/format'
 import { applyServerErrors } from '../../lib/forms'
-import { manageUrl, useBizMutation, useServices, useStaff, type ServiceRow, type StaffRow } from './api'
+import { bizKey, manageUrl, useBizId, useBizMutation, useServices, useStaff, type ServiceRow, type StaffRow } from './api'
 import { ConfirmDialog, CopyField, NoAccess, Pill, QueryView } from './ui'
 import { useBizZone, useIsOwner } from './util'
 
@@ -168,12 +169,21 @@ function StaffDialog({ staff, services, onClose }: { staff: StaffRow | null; ser
       serviceIds: staff?.serviceIds ?? [],
     } satisfies StaffForm,
   })
+  // Once POST /staff succeeds the member exists: a retry after a failed services PUT must update
+  // that member instead of creating a second one.
+  const [createdId, setCreatedId] = useState<string | null>(null)
+  const bizId = useBizId()
+  const qc = useQueryClient()
   const save = useBizMutation(
     async (v: z.output<typeof staffFormSchema>, bid) => {
       const { serviceIds, ...profile } = v
-      let id = staff?.id
-      if (id) await patch(manageUrl(bid, `/staff/${id}`), profile)
-      else id = (await post<{ id: string }>(manageUrl(bid, '/staff'), profile)).id
+      let id = staff?.id ?? createdId
+      if (id) {
+        if (staff) await patch(manageUrl(bid, `/staff/${id}`), profile)
+      } else {
+        id = (await post<{ id: string }>(manageUrl(bid, '/staff'), profile)).id
+        setCreatedId(id)
+      }
       await put(manageUrl(bid, `/staff/${id}/services`), { serviceIds })
     },
     { success: staff ? t('business.staff.saved') : t('business.staff.created'), quiet: true },
@@ -184,7 +194,14 @@ function StaffDialog({ staff, services, onClose }: { staff: StaffRow | null; ser
 
   const onSubmit = handleSubmit((v) => {
     setFormError(null)
-    save.mutate(v, { onSuccess: onClose, onError: (e) => setFormError(applyServerErrors(e, form.setError, STAFF_FIELDS)) })
+    save.mutate(v, {
+      onSuccess: onClose,
+      onError: (e) => {
+        setFormError(applyServerErrors(e, form.setError, STAFF_FIELDS))
+        // A partial save (member created, services not) still changed the list.
+        void qc.invalidateQueries({ queryKey: bizKey(bizId) })
+      },
+    })
   })
 
   return (

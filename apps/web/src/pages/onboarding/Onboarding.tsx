@@ -7,11 +7,11 @@ import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { Button, ButtonLink, IconButton } from '../../components/ui/Button'
-import { ErrorState, Notice, PageHeader, Spinner } from '../../components/ui/Feedback'
+import { ErrorState, ErrorText, Notice, PageHeader, Spinner } from '../../components/ui/Feedback'
 import { Checkbox, SelectField, TextArea, TextField } from '../../components/ui/Field'
 import { useToast } from '../../components/ui/Toast'
 import { t } from '../../i18n'
-import { ApiError, get, post, put } from '../../lib/api'
+import { get, post, put } from '../../lib/api'
 import { meKey, useMe } from '../../lib/auth'
 import { cn } from '../../lib/cn'
 import { applyServerErrors } from '../../lib/forms'
@@ -32,6 +32,8 @@ export default function Onboarding() {
     document.title = `${t('customer.onboarding.title')} · SLOTTER`
   }, [])
 
+  // Team members that could not be added after the business was created (reported, not retried here).
+  const [staffFailed, setStaffFailed] = useState<string[]>([])
   const owned = me.data?.memberships.filter((m) => m.role === 'OWNER' && m.businessId !== businessId) ?? []
 
   return (
@@ -67,7 +69,16 @@ export default function Onboarding() {
         </Notice>
       )}
 
-      {step === 'profile' && <ProfileStep onCreated={(id) => go('services', id)} />}
+      {step === 'services' && staffFailed.length > 0 && <Notice tone="warning">{t('customer.onboarding.staffFailed', { names: staffFailed.join(', ') })}</Notice>}
+
+      {step === 'profile' && (
+        <ProfileStep
+          onCreated={(id, failed) => {
+            setStaffFailed(failed)
+            go('services', id)
+          }}
+        />
+      )}
       {step === 'services' && businessId && <ServicesStep businessId={businessId} onDone={() => go('hours')} />}
       {step === 'hours' && businessId && <HoursStep businessId={businessId} onDone={() => go('publish')} />}
       {step === 'publish' && businessId && <PublishStep businessId={businessId} />}
@@ -87,7 +98,7 @@ const profileForm = createBusinessSchema
   })
 type ProfileForm = z.input<typeof profileForm>
 
-function ProfileStep({ onCreated }: { onCreated: (id: string) => void }) {
+function ProfileStep({ onCreated }: { onCreated: (id: string, staffFailed: string[]) => void }) {
   const me = useMe()
   const qc = useQueryClient()
   const cats = useCategories()
@@ -105,15 +116,26 @@ function ProfileStep({ onCreated }: { onCreated: (id: string) => void }) {
 
   const onSubmit = handleSubmit(async ({ mode, staffNames, ownerStaffName, ...profile }) => {
     setFormError(null)
+    let created: { id: string; slug: string }
     try {
-      const created = await post<{ id: string; slug: string }>('/businesses', { ...profile, ownerIsStaff: mode !== 'teamNotMe', ownerStaffName: ownerStaffName || undefined })
-      const names = mode === 'justMe' ? [] : (staffNames ?? '').split('\n').map((n) => n.trim()).filter(Boolean).slice(0, 30)
-      for (const displayName of names) await post(`/manage/${created.id}/staff`, { displayName: displayName.slice(0, 80) })
-      await qc.invalidateQueries({ queryKey: meKey })
-      onCreated(created.id)
+      created = await post<{ id: string; slug: string }>('/businesses', { ...profile, ownerIsStaff: mode !== 'teamNotMe', ownerStaffName: ownerStaffName || undefined })
     } catch (err) {
       setFormError(applyServerErrors(err, setError, ['name', 'description', 'city', 'addressLine', 'phone', 'timezone', 'currency', 'categoryId']))
+      return
     }
+    // The business exists from here on: whatever happens with the team members, move on to ?b=<id>
+    // so submitting again cannot create a second business.
+    const names = mode === 'justMe' ? [] : (staffNames ?? '').split('\n').map((n) => n.trim()).filter(Boolean).slice(0, 30)
+    const failed: string[] = []
+    for (const displayName of names) {
+      try {
+        await post(`/manage/${created.id}/staff`, { displayName: displayName.slice(0, 80) })
+      } catch {
+        failed.push(displayName)
+      }
+    }
+    await Promise.all([qc.invalidateQueries({ queryKey: meKey }), qc.invalidateQueries({ queryKey: ['biz', created.id] })])
+    onCreated(created.id, failed)
   })
 
   return (
@@ -188,11 +210,12 @@ interface ServiceDraft {
 }
 
 function ServicesStep({ businessId, onDone }: { businessId: string; onDone: () => void }) {
+  const qc = useQueryClient()
   const staff = useQuery({ queryKey: ['biz', businessId, 'staff'], queryFn: ({ signal }) => get<StaffRow[]>(`/manage/${businessId}/staff`, signal) })
   const existing = useQuery({ queryKey: ['biz', businessId, 'services'], queryFn: ({ signal }) => get<{ id: string; name: string }[]>(`/manage/${businessId}/services`, signal) })
   const biz = useQuery({ queryKey: ['biz', businessId, 'profile'], queryFn: ({ signal }) => get<{ currency: string }>(`/manage/${businessId}`, signal) })
   const [rows, setRows] = useState<ServiceDraft[]>([{ key: 1, name: '', duration: '30', price: '' }])
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
 
   if (staff.isPending || existing.isPending) return <Spinner />
@@ -215,13 +238,18 @@ function ServicesStep({ businessId, onDone }: { businessId: string; onDone: () =
       const staffIds = staff.data.map((s) => s.id)
       for (const r of filled) {
         await post(`/manage/${businessId}/services`, { name: r.name.trim(), durationMin: Number(r.duration), priceCents: Math.round(Number(r.price.replace(',', '.') || '0') * 100), staffIds })
+        // Created: drop the row so a retry after a later failure does not create it twice.
+        setRows((rs) => {
+          const rest = rs.filter((x) => x.key !== r.key)
+          return rest.length ? rest : [{ key: Date.now(), name: '', duration: '30', price: '' }]
+        })
       }
       onDone()
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Saving failed')
-      void existing.refetch()
+      setError(e)
     } finally {
       setSaving(false)
+      void qc.invalidateQueries({ queryKey: ['biz', businessId] })
     }
   }
 
@@ -238,7 +266,11 @@ function ServicesStep({ businessId, onDone }: { businessId: string; onDone: () =
           {t('customer.onboarding.alreadyAdded', { list: existing.data.map((s) => s.name).join(', ') })}
         </p>
       )}
-      {error && <Notice tone="error">{error}</Notice>}
+      {Boolean(error) && (
+        <Notice tone="error">
+          <ErrorText error={error} />
+        </Notice>
+      )}
       <ul className="flex flex-col gap-3">
         {rows.map((r, i) => (
           <li key={r.key} className="surface-flat grid grid-cols-[1fr_auto] items-end gap-3 p-3 sm:grid-cols-[1fr_6rem_7rem_auto]">
@@ -281,6 +313,7 @@ interface DayDraft {
 
 function HoursStep({ businessId, onDone }: { businessId: string; onDone: () => void }) {
   const toast = useToast()
+  const qc = useQueryClient()
   const schedule = useQuery({ queryKey: ['biz', businessId, 'schedule'], queryFn: ({ signal }) => get<ScheduleDto>(`/manage/${businessId}/schedule`, signal) })
   const [days, setDays] = useState<DayDraft[] | null>(null)
   useEffect(() => {
@@ -307,6 +340,7 @@ function HoursStep({ businessId, onDone }: { businessId: string; onDone: () => v
       toast.show(t('common.actions.saved'))
       onDone()
     },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['biz', businessId] }),
   })
 
   if (schedule.isPending || !days) return schedule.isError ? <ErrorState error={schedule.error} onRetry={() => schedule.refetch()} /> : <Spinner />
@@ -319,7 +353,11 @@ function HoursStep({ businessId, onDone }: { businessId: string; onDone: () => v
         </h2>
         <p className="mt-1 text-ink-soft">{t('customer.onboarding.hoursLead')}</p>
       </div>
-      {save.isError && <Notice tone="error">{save.error.message}</Notice>}
+      {save.isError && (
+        <Notice tone="error">
+          <ErrorText error={save.error} />
+        </Notice>
+      )}
       <ul className="flex flex-col gap-2">
         {days.map((d, i) => {
           const overnight = d.open && d.to !== '00:00' && hhmmToMinutes(d.to) <= hhmmToMinutes(d.from)
@@ -380,14 +418,7 @@ function PublishStep({ businessId }: { businessId: string }) {
       {live && <p className="well break-all rounded-sm px-4 py-3 text-ink">{pageUrl}</p>}
       {publish.isError && (
         <Notice tone="error">
-          {publish.error.message}
-          {publish.error instanceof ApiError && publish.error.details.length > 0 && (
-            <ul className="mt-1 list-disc pl-5">
-              {publish.error.details.map((d) => (
-                <li key={d.path}>{d.message}</li>
-              ))}
-            </ul>
-          )}
+          <ErrorText error={publish.error} />
         </Notice>
       )}
       <div className="flex flex-wrap gap-3">

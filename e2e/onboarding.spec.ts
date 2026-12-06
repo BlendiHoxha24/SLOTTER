@@ -35,4 +35,12 @@ test('a new owner sets up, publishes and receives a booking page', async ({ page
   await page.goto('/me')
   await page.goto(page.url().replace('/me', '/onboarding'))
   await expect(page.getByText('You already have a business')).toBeVisible()
+
+  // Clean up: take the test business off the public listings again.
+  const csrf = (await page.context().cookies()).find((c) => c.name === 'slotter_csrf')?.value ?? ''
+  const mine = (await (await page.request.get('/api/v1/me/businesses')).json()) as { id: string }[]
+  for (const b of mine) {
+    const res = await page.request.post(`/api/v1/manage/${b.id}/unpublish`, { headers: { 'x-csrf-token': csrf } })
+    expect(res.ok()).toBe(true)
+  }
 })

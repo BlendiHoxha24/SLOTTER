@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { DayStrip, SlotGrid } from '../../components/booking/SlotPicker'
 import { Button, ButtonLink } from '../../components/ui/Button'
-import { EmptyState, ErrorState, Notice, Skeleton } from '../../components/ui/Feedback'
+import { EmptyState, ErrorState, ErrorText, Notice, Skeleton } from '../../components/ui/Feedback'
 import { TextArea, TextField } from '../../components/ui/Field'
 import { t } from '../../i18n'
 import { ApiError, post } from '../../lib/api'
@@ -226,7 +226,7 @@ function BookFlow({ b }: { b: PublicBusinessDto }) {
                 <TextArea label={t('site.book.note')} placeholder={t('site.book.notePlaceholder')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} optional rows={2} />
                 <TextField label={t('site.book.phone')} hint={t('site.book.phoneHint')} type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={32} optional />
                 {b.confirmationMode === 'MANUAL' && <p className="text-sm text-ink-soft">{t('site.book.manualNote')}</p>}
-                {book.isError && !(book.error instanceof ApiError && book.error.code === 'SLOT_UNAVAILABLE') && <Notice tone="error">{book.error.message}</Notice>}
+                {book.isError && !(book.error instanceof ApiError && book.error.code === 'SLOT_UNAVAILABLE') && <Notice tone="error"><ErrorText error={book.error} /></Notice>}
                 <Button type="submit" variant="primary" size="lg" loading={book.isPending}>
                   {b.confirmationMode === 'MANUAL' ? t('site.book.request') : t('site.book.confirm')}
                 </Button>

@@ -10,12 +10,40 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SessionService } from './session.js';
 
 const BCRYPT_ROUNDS = 12;
+
+export class FailureCounter {
+  private readonly map = new Map<string, { count: number; since: number }>();
+  constructor(private readonly max: number, private readonly windowMs: number) {}
+  private current(key: string, now: number) {
+    const e = this.map.get(key);
+    if (e && now - e.since > this.windowMs) {
+      this.map.delete(key);
+      return undefined;
+    }
+    return e;
+  }
+  blocked(key: string, now = Date.now()) {
+    return (this.current(key, now)?.count ?? 0) >= this.max;
+  }
+  record(key: string, now = Date.now()) {
+    if (this.map.size > 10_000) for (const [k, v] of this.map) if (now - v.since > this.windowMs) this.map.delete(k);
+    const e = this.current(key, now);
+    if (e) e.count++;
+    else this.map.set(key, { count: 1, since: now });
+  }
+  clear(key: string) {
+    this.map.delete(key);
+  }
+}
 // Constant hash used to keep login timing similar when the e-mail does not exist.
-const DUMMY_HASH = bcrypt.hashSync('slotter-timing-equaliser', 10);
+const DUMMY_HASH = bcrypt.hashSync('slotter-timing-equaliser', BCRYPT_ROUNDS);
 const RESET_TTL_MS = 30 * 60_000;
 
 @Injectable()
 export class AuthService {
+  /** Failed sign-ins per e-mail (in memory, per instance): caps guessing even across many IPs. */
+  private readonly failures = new FailureCounter(10, 15 * 60_000);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessions: SessionService,
@@ -41,9 +69,17 @@ export class AuthService {
   }
 
   async login(email: string, password: string, userAgent?: string) {
-    const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    const key = email.toLowerCase();
+    if (this.failures.blocked(key)) {
+      throw new AppError('TOO_MANY_ATTEMPTS', 'Too many failed sign-ins for this account. Wait 15 minutes or reset your password.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const user = await this.prisma.user.findUnique({ where: { email: key } });
     const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !ok || user.deletedAt) throw new AppError('INVALID_CREDENTIALS', 'E-mail or password is incorrect', HttpStatus.UNAUTHORIZED);
+    if (!user || !ok || user.deletedAt) {
+      this.failures.record(key);
+      throw new AppError('INVALID_CREDENTIALS', 'E-mail or password is incorrect', HttpStatus.UNAUTHORIZED);
+    }
+    this.failures.clear(key);
     if (!user.isActive) throw new AppError('ACCOUNT_DISABLED', 'This account has been disabled. Contact support.', HttpStatus.FORBIDDEN);
     return { user, session: await this.sessions.create(user.id, userAgent) };
   }
@@ -60,13 +96,21 @@ export class AuthService {
   async forgotPassword(email: string) {
     const user = await this.prisma.user.findUnique({ where: { email: email.toLowerCase() } });
     if (!user || !user.isActive || user.deletedAt) return;
-    const link = await this.createResetLink(user.id);
     // Not awaited, so response time does not reveal whether the account exists.
-    void this.mail.send({
-      to: user.email,
-      subject: 'Reset your SLOTTER password',
-      text: `Hello ${user.name},\n\nUse this link within 30 minutes to choose a new password:\n${link}\n\nIf you did not ask for this, ignore this e-mail; your password stays the same.`,
-    });
+    void this.createResetLink(user.id)
+      .then((link) =>
+        this.mail.send({
+          to: user.email,
+          subject: 'Reset your SLOTTER password',
+          text: `Hello ${user.name},
+
+Use this link within 30 minutes to choose a new password:
+${link}
+
+If you did not ask for this, ignore this e-mail; your password stays the same.`,
+        }),
+      )
+      .catch(() => undefined);
   }
 
   async resetPassword(token: string, password: string) {
@@ -75,11 +119,13 @@ export class AuthService {
       throw new AppError('RESET_TOKEN_INVALID', 'This reset link is invalid or has expired. Ask for a new one.', HttpStatus.BAD_REQUEST);
     }
     const passwordHash = await this.hash(password);
-    await this.prisma.$transaction([
-      this.prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
-      this.prisma.user.update({ where: { id: row.userId }, data: { passwordHash } }),
-      this.prisma.session.deleteMany({ where: { userId: row.userId } }),
-    ]);
+    await this.prisma.$transaction(async (tx) => {
+      // Claim the token atomically: two simultaneous requests cannot both use it.
+      const claimed = await tx.passwordResetToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
+      if (claimed.count !== 1) throw new AppError('RESET_TOKEN_INVALID', 'This reset link is invalid or has expired. Ask for a new one.', HttpStatus.BAD_REQUEST);
+      await tx.user.update({ where: { id: row.userId }, data: { passwordHash } });
+      await tx.session.deleteMany({ where: { userId: row.userId } });
+    });
     await this.audit.log({ actorId: row.userId, action: 'user.password_reset', entityType: 'User', entityId: row.userId });
   }
 

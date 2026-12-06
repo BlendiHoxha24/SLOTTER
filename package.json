@@ -18,7 +18,8 @@
     "dev:web": "npm run dev -w @slotter/web",
     "typecheck": "npm run build:shared && npm run typecheck -w @slotter/api && npm run typecheck -w @slotter/web",
     "lint": "npm run lint -w @slotter/api && npm run lint -w @slotter/web",
-    "test": "npm run build:shared && npm test -w @slotter/shared && npm test -w @slotter/api && npm test -w @slotter/web"
+    "test": "npm run build:shared && npm test -w @slotter/shared && npm test -w @slotter/api && npm test -w @slotter/web",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

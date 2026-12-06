@@ -4,7 +4,7 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { t } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { WEEKDAY_NAMES } from '../../lib/format'
-import type { Row, Week } from './week'
+import { breakEndMin, type Row, type Week } from './week'
 
 /**
  * Weekly intervals editor. `kind="hours"`: an empty day is closed; an end at or before the start
@@ -31,8 +31,9 @@ export function WeekEditor({ value, onChange, kind, errors, disabled, idPrefix }
               {rows.map((r, i) => {
                 const err = errors[`${d}:${i}`]
                 const s = hhmmToMinutes(r.start)
-                const e = hhmmToMinutes(r.end)
-                const overnight = kind === 'hours' && !err && !Number.isNaN(s) && !Number.isNaN(e) && e <= s
+                const e = kind === 'breaks' ? breakEndMin(r.end) : hhmmToMinutes(r.end)
+                // An end at midnight closes the day; it is not an overnight shift.
+                const overnight = kind === 'hours' && !err && !Number.isNaN(s) && !Number.isNaN(e) && e !== 0 && e <= s
                 const rowId = `${idPrefix}-${d}-${i}`
                 const update = (patch: Partial<Row>) => setDay(d, rows.map((x, j) => (j === i ? { ...x, ...patch } : x)))
                 return (

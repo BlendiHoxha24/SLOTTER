@@ -33,11 +33,6 @@ export function localToIso(local: string, zone: string): string | null {
   return dt.isValid ? dt.toISO({ suppressMilliseconds: true }) : null
 }
 
-/** ISO instant → "yyyy-MM-ddTHH:mm" in the business zone (for datetime-local inputs). */
-export function isoToLocal(iso: string, zone: string): string {
-  return DateTime.fromISO(iso, { zone }).toFormat("yyyy-MM-dd'T'HH:mm")
-}
-
 /** Start of a business-local date as an ISO instant. */
 export function dayStartIso(date: string, zone: string, plusDays = 0): string {
   return DateTime.fromISO(date, { zone }).startOf('day').plus({ days: plusDays }).toISO()!

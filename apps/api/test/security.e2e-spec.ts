@@ -146,16 +146,39 @@ describe('20. tenant isolation and authorisation', () => {
     expect((await b.client.get(`/api/v1/manage/${biz.businessId}/appointments`)).status).toBe(404);
   });
 
+  it('reschedule slots use the booking itself: own time is free, others cannot ask', async () => {
+    const biz = await setupBusiness();
+    const [a, b] = await Promise.all([newUser(), newUser()]);
+    const date = nextWeekday(2);
+    const appt = await book(a.client, biz.slug, biz.serviceId, biz.staffA, localIso(date, '10:00'));
+    expect(appt.status).toBe(201);
+    const own = await a.client.get(`/api/v1/me/appointments/${appt.body.id}/slots?date=${date}`);
+    expect(own.status).toBe(200);
+    const starts = own.body.slots.map((s: { startsAt: string }) => s.startsAt);
+    // 10:15 overlaps the booking being moved, so only this endpoint (not public availability) offers it
+    expect(starts).toContain(localIso(date, '10:15'));
+    const pub = await a.client.get(`/api/v1/businesses/${biz.slug}/availability?serviceId=${biz.serviceId}&staffId=${biz.staffA}&date=${date}`);
+    expect(pub.body.slots.map((s: { startsAt: string }) => s.startsAt)).not.toContain(localIso(date, '10:15'));
+    expect((await b.client.get(`/api/v1/me/appointments/${appt.body.id}/slots?date=${date}`)).status).toBe(404);
+  });
+
   it('staff see only their own appointments and cannot do owner actions', async () => {
     const biz = await setupBusiness();
     const inv = await biz.owner.client.post(`${biz.base}/staff/${biz.staffB}/invite`);
-    const token = inv.body.url.split('/invite/')[1];
+    const inviteUrl = new URL(inv.body.url);
+    expect(inviteUrl.pathname).toBe('/invite');
+    const token = new URLSearchParams(inviteUrl.hash.slice(1)).get('token');
     const staffUser = await newUser('Staff B person');
-    expect((await staffUser.client.post(`/api/v1/invites/${token}/accept`)).status).toBe(200);
+    expect((await staffUser.client.post('/api/v1/invites/accept', { token })).status).toBe(200);
     expect((await newUser()).client).toBeTruthy();
     // invite cannot be reused
     const other = await newUser();
-    expect((await other.client.post(`/api/v1/invites/${token}/accept`)).status).toBe(404);
+    expect((await other.client.post('/api/v1/invites/accept', { token })).status).toBe(404);
+    // colleagues see names, not login e-mails or permission flags
+    const team = await staffUser.client.get(`${biz.base}/staff`);
+    expect(team.status).toBe(200);
+    expect(team.body.every((s: { account: unknown }) => s.account === null)).toBe(true);
+    expect((await biz.owner.client.get(`${biz.base}/staff`)).body.some((s: { account: unknown }) => s.account !== null)).toBe(true);
 
     const c = await newUser();
     const date = nextWeekday(5);

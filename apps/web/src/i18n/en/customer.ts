@@ -39,6 +39,7 @@ export const customer = {
     rescheduleConfirm: 'Move to {time}',
     rescheduled: 'Appointment moved',
     stale: 'This appointment changed in the meantime. We reloaded it; please check and try again.',
+    closeAndReload: 'Close and reload the appointment',
     events: {
       created: 'Booked',
       rescheduled: 'Moved to a new time',
@@ -53,6 +54,9 @@ export const customer = {
     accept: 'Accept and open the dashboard',
     invalid: 'This invite cannot be used',
     expires: 'Link expires {when}.',
+    signInTitle: 'You were invited to join a team',
+    signInLead: 'Sign in or create an account first. Your invite is kept on this device until you come back.',
+    missing: 'Open the invite link from the owner again; it was not found on this device.',
   },
   onboarding: {
     title: 'Set up your business',
@@ -84,6 +88,7 @@ export const customer = {
     yourStaffName: 'Your name as customers see it',
     staffNames: 'Staff names',
     staffNamesHint: 'One per line. You can add titles, bios and photos later.',
+    staffFailed: 'Your business was created, but these team members could not be added: {names}. Add them later under Staff in the dashboard.',
     createBusiness: 'Create business',
     servicesTitle: 'What can people book?',
     servicesLead: 'Add at least one service. Each one is offered by every staff member for now; fine-tune in the dashboard.',

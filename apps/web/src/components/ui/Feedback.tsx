@@ -2,7 +2,7 @@ import type { AppointmentStatus } from '@slotter/shared'
 import { AlertTriangle, CircleDashed, Loader2, RotateCw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { t } from '../../i18n'
-import { errorMessage } from '../../lib/api'
+import { ApiError, errorMessage } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { Button } from './Button'
 
@@ -61,6 +61,26 @@ export function ErrorState({ error, onRetry, title = t('common.states.error') }:
         </Button>
       )}
     </div>
+  )
+}
+
+/**
+ * Text of an error for a `Notice`: the message, plus every validation detail when the API sent
+ * several (a 422 can). Plain strings are shown as they are.
+ */
+export function ErrorText({ error }: { error: unknown }) {
+  const details = error instanceof ApiError ? error.details : []
+  return (
+    <>
+      {typeof error === 'string' ? error : errorMessage(error)}
+      {details.length > 0 && (
+        <ul className="mt-1 list-disc pl-5">
+          {details.map((d, i) => (
+            <li key={`${d.path}:${i}`}>{d.message}</li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 

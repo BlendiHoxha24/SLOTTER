@@ -173,7 +173,7 @@ function DrawerBody({ a, onRefetch }: { a: AppointmentDetail; onRefetch: () => v
             </div>
           )}
 
-          {rescheduling && canReschedule && <Reschedule a={a} onDone={() => setRescheduling(false)} />}
+          {rescheduling && canReschedule && <Reschedule a={a} onDone={() => setRescheduling(false)} onRefetch={onRefetch} />}
         </section>
       )}
       {!a.serviceId && (a.status === 'PENDING' || a.status === 'CONFIRMED') && <p className="text-sm text-ink-muted">{t('business.appt.serviceRemoved')}</p>}
@@ -271,7 +271,7 @@ function NoteEditor({ a }: { a: AppointmentDetail }) {
   )
 }
 
-function Reschedule({ a, onDone }: { a: AppointmentDetail; onDone: () => void }) {
+function Reschedule({ a, onDone, onRefetch }: { a: AppointmentDetail; onDone: () => void; onRefetch: () => void }) {
   const zone = a.businessTimezone
   const membership = useMembership()
   const staff = useStaff()
@@ -302,8 +302,10 @@ function Reschedule({ a, onDone }: { a: AppointmentDetail; onDone: () => void })
         onError: (e) => {
           setError(errorMessage(e))
           if (e instanceof ApiError && e.status === 409) {
+            // Slot taken, stale version or status changed: refresh both the times and the booking.
             setChosen(null)
             void slots.refetch()
+            onRefetch()
           } else toast.show(errorMessage(e), 'error')
         },
       },

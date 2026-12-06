@@ -258,7 +258,8 @@ function BlockedTimes({ staff }: { staff: StaffLite[] }) {
   const ownStaffId = membership?.staffId ?? null
   const q = useBlockedTimes()
   const resources = useResources()
-  const { zone } = useBizZone()
+  // Until the business has loaded, `zone` is only a fallback: never convert times with it.
+  const { zone, ready } = useBizZone()
   const today = DateTime.now().setZone(zone)
   const [startsAt, setStartsAt] = useState(today.plus({ days: 1 }).set({ hour: 9, minute: 0 }).toFormat("yyyy-MM-dd'T'HH:mm"))
   const [endsAt, setEndsAt] = useState(today.plus({ days: 1 }).set({ hour: 17, minute: 0 }).toFormat("yyyy-MM-dd'T'HH:mm"))
@@ -277,6 +278,7 @@ function BlockedTimes({ staff }: { staff: StaffLite[] }) {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    if (!ready) return
     const s = localToIso(startsAt, zone)
     const en = localToIso(endsAt, zone)
     if (!s || !en) return setError(t('business.schedule.errDateTime'))
@@ -350,7 +352,7 @@ function BlockedTimes({ staff }: { staff: StaffLite[] }) {
           <Notice>{t('business.schedule.blockExisting')}</Notice>
           {error && <Notice tone="error">{error}</Notice>}
           <div className="flex justify-end">
-            <Button type="submit" loading={add.isPending}>
+            <Button type="submit" loading={add.isPending} disabled={!ready}>
               {t('business.schedule.addBlockButton')}
             </Button>
           </div>

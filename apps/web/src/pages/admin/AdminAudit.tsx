@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Building2, ScrollText, UserRound } from 'lucide-react'
+import { useMemo } from 'react'
 import { Button } from '../../components/ui/Button'
 import { EmptyState, ErrorState, Notice, PageHeader, Skeleton } from '../../components/ui/Feedback'
 import { t, type MessageKey } from '../../i18n'
@@ -17,7 +18,15 @@ export default function AdminAudit() {
     initialPageParam: 1,
     getNextPageParam: (last, all) => (last.length === PAGE_SIZE ? all.length + 1 : undefined),
   })
-  const entries = log.data?.pages.flat() ?? []
+  // Offset pages shift when new entries are logged between fetches; drop the repeats.
+  const entries = useMemo(() => {
+    const seen = new Set<string>()
+    return (log.data?.pages.flat() ?? []).filter((e) => {
+      if (seen.has(e.id)) return false
+      seen.add(e.id)
+      return true
+    })
+  }, [log.data])
 
   return (
     <div className="flex flex-col gap-5">

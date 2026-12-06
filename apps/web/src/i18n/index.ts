@@ -1,3 +1,4 @@
+import { Settings } from 'luxon'
 import { en, type Messages } from './en'
 
 /**
@@ -6,9 +7,12 @@ import { en, type Messages } from './en'
  */
 const catalogues: Record<string, Messages> = { en }
 let locale = 'en'
+// Luxon would otherwise format with the browser's locale; keep it on the app's locale.
+Settings.defaultLocale = locale
 
 export function setLocale(next: string) {
   locale = catalogues[next] ? next : 'en'
+  Settings.defaultLocale = locale
   document.documentElement.lang = locale
 }
 

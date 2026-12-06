@@ -1,6 +1,6 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, Res } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query, Req, Res } from '@nestjs/common';
 import { availabilityQuerySchema, discoverQuerySchema, type AvailabilityDto, type BusinessCardDto, type Paged, type PublicBusinessDto } from '@slotter/shared';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { notFound } from '../common/errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -110,13 +110,20 @@ export class PublicController {
 
   /** Logo/cover images. Only images of published, active businesses are public. */
   @Get('media/:id')
-  async media(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    const asset = await this.prisma.mediaAsset.findUnique({ where: { id }, include: { business: { select: { status: true, isActive: true } } } });
+  async media(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request, @Res() res: Response) {
+    const asset = await this.prisma.mediaAsset.findUnique({ where: { id }, include: { business: { select: { id: true, status: true, isActive: true } } } });
     if (!asset) throw notFound('Image');
+    const isPublic = asset.business.status === 'PUBLISHED' && asset.business.isActive;
+    if (!isPublic) {
+      // Drafts and deactivated businesses: only their own members (dashboard preview) and admins.
+      const user = req.user;
+      const allowed = user && (user.platformRole === 'ADMIN' || (await this.prisma.businessMember.findUnique({ where: { businessId_userId: { businessId: asset.business.id, userId: user.id } } })));
+      if (!allowed) throw notFound('Image');
+    }
     res.setHeader('Content-Type', asset.mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
-    res.setHeader('Cache-Control', asset.business.status === 'PUBLISHED' && asset.business.isActive ? 'public, max-age=86400, immutable' : 'private, max-age=60');
+    res.setHeader('Cache-Control', isPublic ? 'public, max-age=86400, immutable' : 'private, no-store');
     res.setHeader('ETag', `"${asset.sha256}"`);
     res.end(Buffer.from(asset.bytes));
   }
