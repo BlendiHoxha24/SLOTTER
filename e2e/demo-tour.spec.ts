@@ -40,7 +40,7 @@ test('the public site lists demo businesses across categories', async ({ page })
   await expect(page.getByText('€60.00').first()).toBeVisible()
   const cover = page.locator('main img').first()
   await expect(cover).toBeVisible()
-  expect(await cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(0)
   await shot(page, 'business-studio-drita')
 })
 
