@@ -53,7 +53,7 @@ export class AuthService {
     const token = randomToken(32);
     await this.prisma.passwordResetToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } });
     await this.prisma.passwordResetToken.create({ data: { userId, tokenHash: sha256(token), expiresAt: new Date(Date.now() + RESET_TTL_MS) } });
-    return `${config().APP_URL}/reset-password?token=${token}`;
+    return `${config().APP_URL}/reset-password#token=${token}`;
   }
 
   /** Always resolves the same way whether or not the e-mail exists. */

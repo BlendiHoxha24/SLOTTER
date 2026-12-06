@@ -71,6 +71,12 @@ export const common = {
     resetTitle: 'Choose a new password',
     resetButton: 'Set new password',
     resetDone: 'Password changed. Sign in with your new password.',
+    consent: 'By creating an account you accept that SLOTTER stores these details to run your bookings. See',
+    consentLink: 'privacy',
+    newPassword: 'New password',
+    repeatPassword: 'Repeat new password',
+    mismatch: 'The passwords do not match',
+    resetIncomplete: 'This reset link is incomplete. Open the full link from the e-mail, or request a new one.',
     passwordHint: 'At least 10 characters, mixing letters with numbers or symbols.',
   },
 }

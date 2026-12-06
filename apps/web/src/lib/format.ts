@@ -43,3 +43,14 @@ export function zoneLabel(zone: string) {
   if (zone === 'Europe/Belgrade') return 'Kosovo / Central Europe (Europe/Belgrade)'
   return zone.replace(/_/g, ' ')
 }
+
+/** A span of minutes as people say it: "45 min", "2 hours", "1 day". */
+export function span(min: number) {
+  if (min < 60) return `${min} min`
+  if (min < 1440 || min % 1440 !== 0) {
+    const h = Math.round((min / 60) * 10) / 10
+    return h === 1 ? '1 hour' : `${h} hours`
+  }
+  const d = min / 1440
+  return d === 1 ? '1 day' : `${d} days`
+}

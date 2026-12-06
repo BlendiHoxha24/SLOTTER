@@ -77,7 +77,11 @@ describe('authentication', () => {
 
     const admin = await makeAdmin();
     const link = await admin.client.post(`/api/v1/admin/users/${u.id}/reset-link`);
-    const token = new URL(link.body.url).searchParams.get('token')!;
+    // The token travels in the URL fragment, so it never reaches server logs or Referer headers.
+    const resetUrl = new URL(link.body.url);
+    expect(resetUrl.searchParams.get('token')).toBeNull();
+    const token = new URLSearchParams(resetUrl.hash.slice(1)).get('token')!;
+    expect(token).toBeTruthy();
     expect((await anon.post('/api/v1/auth/reset-password', { token, password: 'brand-new-pass-7' })).status).toBe(204);
     expect((await anon.post('/api/v1/auth/reset-password', { token, password: 'another-pass-8' })).status).toBe(400);
     expect((await u.client.get('/api/v1/auth/me')).status).toBe(401);
