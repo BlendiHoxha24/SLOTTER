@@ -1,0 +1,27 @@
+{
+  "name": "slotter",
+  "private": true,
+  "description": "SLOTTER - multi-tenant appointment booking platform",
+  "engines": {
+    "node": ">=24.9.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @slotter/shared",
+    "build": "npm run build:shared && npm run build -w @slotter/api && npm run build -w @slotter/web",
+    "dev:db": "npm run db:local -w @slotter/api",
+    "dev:api": "npm run start:dev -w @slotter/api",
+    "dev:web": "npm run dev -w @slotter/web",
+    "typecheck": "npm run build:shared && npm run typecheck -w @slotter/api && npm run typecheck -w @slotter/web",
+    "lint": "npm run lint -w @slotter/api && npm run lint -w @slotter/web",
+    "test": "npm run build:shared && npm test -w @slotter/shared && npm test -w @slotter/api && npm test -w @slotter/web"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2"
+  }
+}

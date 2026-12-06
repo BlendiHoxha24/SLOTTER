@@ -1,0 +1,530 @@
+// SLOTTER database schema. Constraints Prisma cannot express (exclusion constraints, CHECKs)
+// live in the SQL migrations; see ARCHITECTURE.md §5.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PlatformRole {
+  USER
+  ADMIN
+}
+
+enum MemberRole {
+  OWNER
+  STAFF
+}
+
+enum BusinessStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum ConfirmationMode {
+  AUTO
+  MANUAL
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum BlockKind {
+  BLOCK
+  TIME_OFF
+  HOLIDAY
+}
+
+enum MediaKind {
+  LOGO
+  COVER
+}
+
+enum DeliveryChannel {
+  EMAIL
+  GOOGLE_CALENDAR
+  GMAIL
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum IntegrationStatus {
+  ACTIVE
+  REVOKED
+  ERROR
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique
+  passwordHash String
+  name         String
+  phone        String?
+  platformRole PlatformRole @default(USER)
+  isActive     Boolean      @default(true)
+  locale       String       @default("en")
+  createdAt    DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(6)
+  deletedAt    DateTime?    @db.Timestamptz(6)
+
+  sessions          Session[]
+  resetTokens       PasswordResetToken[]
+  memberships       BusinessMember[]
+  appointments      Appointment[]        @relation("CustomerAppointments")
+  notifications     Notification[]
+  customerRecords   BusinessCustomer[]
+  appointmentEvents AppointmentEvent[]
+  auditLogs         AuditLog[]
+  googleConnections GoogleIntegration[]
+
+  @@index([createdAt])
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent  String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt  DateTime @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  tokenHash String    @unique
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([userId])
+}
+
+model Category {
+  id         String     @id @default(uuid()) @db.Uuid
+  slug       String     @unique
+  name       String
+  isActive   Boolean    @default(true)
+  sortOrder  Int        @default(0)
+  businesses Business[]
+}
+
+model Business {
+  id          String         @id @default(uuid()) @db.Uuid
+  slug        String         @unique
+  name        String
+  description String         @default("")
+  categoryId  String?        @db.Uuid
+  category    Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  addressLine String         @default("")
+  city        String         @default("")
+  country     String         @default("XK")
+  phone       String         @default("")
+  email       String         @default("")
+  website     String         @default("")
+  timezone    String         @default("Europe/Belgrade")
+  currency    String         @default("EUR")
+  logoId      String?        @unique @db.Uuid
+  coverId     String?        @unique @db.Uuid
+  status      BusinessStatus @default(DRAFT)
+  isActive    Boolean        @default(true)
+  deactivatedReason String?
+  publishedAt DateTime?      @db.Timestamptz(6)
+
+  // Booking policy
+  confirmationMode          ConfirmationMode @default(AUTO)
+  pendingExpiryMinutes      Int              @default(720)
+  minAdvanceMinutes         Int              @default(60)
+  maxAdvanceDays            Int              @default(60)
+  cancellationNoticeMinutes Int              @default(120)
+  slotIntervalMinutes       Int              @default(15)
+  allowAnyStaff             Boolean          @default(true)
+  cancellationPolicyText    String           @default("")
+  notifyOwnerOnBooking      Boolean          @default(true)
+  emailCustomers            Boolean          @default(false)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  logo  MediaAsset? @relation("BusinessLogo", fields: [logoId], references: [id], onDelete: SetNull)
+  cover MediaAsset? @relation("BusinessCover", fields: [coverId], references: [id], onDelete: SetNull)
+
+  members       BusinessMember[]
+  staff         StaffProfile[]
+  invites       StaffInvite[]
+  services      Service[]
+  resources     Resource[]
+  workingHours  WorkingHours[]
+  breaks        BreakTime[]
+  specialHours  SpecialHours[]
+  blockedTimes  BlockedTime[]
+  appointments  Appointment[]
+  customers     BusinessCustomer[]
+  notifications Notification[]
+  google        GoogleIntegration?
+  media         MediaAsset[]       @relation("BusinessMedia")
+  auditLogs     AuditLog[]
+
+  @@index([status, isActive, categoryId])
+  @@index([name])
+}
+
+model BusinessMember {
+  id                       String     @id @default(uuid()) @db.Uuid
+  businessId               String     @db.Uuid
+  business                 Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId                   String     @db.Uuid
+  user                     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                     MemberRole
+  canManageAllAppointments Boolean    @default(false)
+  canViewCustomers         Boolean    @default(true)
+  createdAt                DateTime   @default(now()) @db.Timestamptz(6)
+  staffProfile             StaffProfile?
+
+  @@unique([businessId, userId])
+  @@index([userId])
+}
+
+model StaffProfile {
+  id          String          @id @default(uuid()) @db.Uuid
+  businessId  String          @db.Uuid
+  business    Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  memberId    String?         @unique @db.Uuid
+  member      BusinessMember? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  displayName String
+  title       String          @default("")
+  bio         String          @default("")
+  isActive    Boolean         @default(true)
+  /// false = follows the business opening hours; true = uses own WorkingHours rows (none = not working)
+  customHours Boolean         @default(false)
+  sortOrder   Int             @default(0)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(6)
+
+  services     StaffService[]
+  workingHours WorkingHours[]
+  breaks       BreakTime[]
+  specialHours SpecialHours[]
+  blockedTimes BlockedTime[]
+  appointments Appointment[]
+  invites      StaffInvite[]
+
+  @@unique([id, businessId])
+  @@index([businessId, isActive])
+}
+
+model StaffInvite {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @db.Uuid
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  staffId    String       @db.Uuid
+  staff      StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  tokenHash  String       @unique
+  expiresAt  DateTime     @db.Timestamptz(6)
+  acceptedAt DateTime?    @db.Timestamptz(6)
+  createdAt  DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@index([staffId])
+}
+
+model Service {
+  id          String    @id @default(uuid()) @db.Uuid
+  businessId  String    @db.Uuid
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  description String    @default("")
+  durationMin Int
+  priceCents  Int
+  prepMin     Int       @default(0)
+  bufferMin   Int       @default(0)
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt   DateTime? @db.Timestamptz(6)
+
+  staff        StaffService[]
+  resources    ServiceResource[]
+  appointments Appointment[]
+
+  @@unique([id, businessId])
+  @@index([businessId, isActive])
+}
+
+model StaffService {
+  staffId   String       @db.Uuid
+  staff     StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  serviceId String       @db.Uuid
+  service   Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([staffId, serviceId])
+  @@index([serviceId])
+}
+
+model Resource {
+  id           String            @id @default(uuid()) @db.Uuid
+  businessId   String            @db.Uuid
+  business     Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  kind         String            @default("room")
+  isActive     Boolean           @default(true)
+  createdAt    DateTime          @default(now()) @db.Timestamptz(6)
+  services     ServiceResource[]
+  blockedTimes BlockedTime[]
+  appointments Appointment[]
+
+  @@unique([id, businessId])
+  @@index([businessId])
+}
+
+model ServiceResource {
+  serviceId  String   @db.Uuid
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  resourceId String   @db.Uuid
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, resourceId])
+  @@index([resourceId])
+}
+
+/// Weekly hours. staffId NULL = business opening hours. endMin <= startMin means the shift ends next day.
+model WorkingHours {
+  id         String        @id @default(uuid()) @db.Uuid
+  businessId String        @db.Uuid
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  staffId    String?       @db.Uuid
+  staff      StaffProfile? @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  weekday    Int
+  startMin   Int
+  endMin     Int
+
+  @@index([businessId, staffId])
+}
+
+model BreakTime {
+  id         String        @id @default(uuid()) @db.Uuid
+  businessId String        @db.Uuid
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  staffId    String?       @db.Uuid
+  staff      StaffProfile? @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  weekday    Int
+  startMin   Int
+  endMin     Int
+  label      String        @default("Break")
+
+  @@index([businessId, staffId])
+}
+
+/// Date-specific override. isClosed=true closes the day; otherwise rows for the same date/staff replace weekly hours.
+model SpecialHours {
+  id         String        @id @default(uuid()) @db.Uuid
+  businessId String        @db.Uuid
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  staffId    String?       @db.Uuid
+  staff      StaffProfile? @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  date       String
+  isClosed   Boolean       @default(false)
+  startMin   Int?
+  endMin     Int?
+  note       String        @default("")
+
+  @@index([businessId, date])
+}
+
+model BlockedTime {
+  id         String        @id @default(uuid()) @db.Uuid
+  businessId String        @db.Uuid
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  staffId    String?       @db.Uuid
+  staff      StaffProfile? @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  resourceId String?       @db.Uuid
+  resource   Resource?     @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  startsAt   DateTime      @db.Timestamptz(6)
+  endsAt     DateTime      @db.Timestamptz(6)
+  kind       BlockKind     @default(BLOCK)
+  reason     String        @default("")
+  createdAt  DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([businessId, startsAt, endsAt])
+}
+
+model Appointment {
+  id            String            @id @default(uuid()) @db.Uuid
+  businessId    String            @db.Uuid
+  business      Business          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  customerId    String?           @db.Uuid
+  customer      User?             @relation("CustomerAppointments", fields: [customerId], references: [id], onDelete: SetNull)
+  staffId       String            @db.Uuid
+  staff         StaffProfile      @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  resourceId    String?           @db.Uuid
+  resource      Resource?         @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  serviceId     String?           @db.Uuid
+  service       Service?          @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  // Snapshots at booking time
+  serviceName   String
+  durationMin   Int
+  prepMin       Int
+  bufferMin     Int
+  priceCents    Int
+  currency      String
+  staffName     String
+  customerName  String
+  customerEmail String
+  customerPhone String            @default("")
+
+  startsAt      DateTime          @db.Timestamptz(6)
+  endsAt        DateTime          @db.Timestamptz(6)
+  occupiedStart DateTime          @db.Timestamptz(6)
+  occupiedEnd   DateTime          @db.Timestamptz(6)
+  status        AppointmentStatus
+  expiresAt     DateTime?         @db.Timestamptz(6)
+  customerNote  String            @default("")
+  internalNote  String            @default("")
+  cancelReason  String            @default("")
+  version       Int               @default(1)
+  reminderSentAt DateTime?        @db.Timestamptz(6)
+  googleEventId String?
+  createdAt     DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @db.Timestamptz(6)
+
+  events        AppointmentEvent[]
+  notifications Notification[]
+  deliveries    NotificationDelivery[]
+
+  @@index([businessId, startsAt])
+  @@index([businessId, staffId, startsAt])
+  @@index([customerId, startsAt])
+  @@index([status, expiresAt])
+}
+
+model AppointmentEvent {
+  id            String             @id @default(uuid()) @db.Uuid
+  appointmentId String             @db.Uuid
+  appointment   Appointment        @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  actorId       String?            @db.Uuid
+  actor         User?              @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  type          String
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus?
+  fromStartsAt  DateTime?          @db.Timestamptz(6)
+  toStartsAt    DateTime?          @db.Timestamptz(6)
+  note          String             @default("")
+  createdAt     DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@index([appointmentId, createdAt])
+}
+
+model BusinessCustomer {
+  businessId    String   @db.Uuid
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId        String   @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  privateNote   String   @default("")
+  firstBookedAt DateTime @default(now()) @db.Timestamptz(6)
+  lastBookedAt  DateTime @default(now()) @db.Timestamptz(6)
+  bookingsCount Int      @default(0)
+
+  @@id([businessId, userId])
+  @@index([businessId, lastBookedAt])
+}
+
+model Notification {
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @db.Uuid
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessId    String?      @db.Uuid
+  business      Business?    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointmentId String?      @db.Uuid
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  type          String
+  title         String
+  body          String
+  readAt        DateTime?    @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, createdAt])
+}
+
+model NotificationDelivery {
+  id            String          @id @default(uuid()) @db.Uuid
+  appointmentId String?         @db.Uuid
+  appointment   Appointment?    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  channel       DeliveryChannel
+  status        DeliveryStatus
+  event         String
+  detail        String          @default("")
+  createdAt     DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@index([appointmentId, createdAt])
+}
+
+model GoogleIntegration {
+  id                  String            @id @default(uuid()) @db.Uuid
+  businessId          String            @unique @db.Uuid
+  business            Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  connectedById       String?           @db.Uuid
+  connectedBy         User?             @relation(fields: [connectedById], references: [id], onDelete: SetNull)
+  googleEmail         String            @default("")
+  scopes              String            @default("")
+  accessTokenEnc      String
+  refreshTokenEnc     String?
+  accessTokenExpires  DateTime?         @db.Timestamptz(6)
+  calendarSyncEnabled Boolean           @default(true)
+  gmailEnabled        Boolean           @default(false)
+  status              IntegrationStatus @default(ACTIVE)
+  lastError           String            @default("")
+  createdAt           DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime          @updatedAt @db.Timestamptz(6)
+}
+
+model MediaAsset {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @db.Uuid
+  business   Business  @relation("BusinessMedia", fields: [businessId], references: [id], onDelete: Cascade)
+  kind       MediaKind
+  mime       String
+  bytes      Bytes
+  size       Int
+  sha256     String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  logoOf  Business? @relation("BusinessLogo")
+  coverOf Business? @relation("BusinessCover")
+}
+
+model AuditLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  actorId    String?   @db.Uuid
+  actor      User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  businessId String?   @db.Uuid
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json      @default("{}")
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([businessId, createdAt])
+  @@index([createdAt])
+}
