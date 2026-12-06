@@ -12,3 +12,6 @@ test-results/
 .DS_Store
 *.log
 .netlify/
+
+# Demo passwords written by demo-cli (never commit)
+*.local.md

@@ -25,6 +25,12 @@
     "db:seed": "node dist/database/seed.js",
     "db:seed:demo": "node dist/database/seed.js --demo",
     "admin:create": "node dist/database/create-admin.js",
+    "demo:seed": "node dist/database/demo-cli.js seed",
+    "demo:reset": "node dist/database/demo-cli.js reset",
+    "demo:refresh": "node dist/database/demo-cli.js refresh",
+    "demo:status": "node dist/database/demo-cli.js status",
+    "demo:refresh:prod": "node --env-file=.env.production dist/database/demo-cli.js refresh --remote",
+    "demo:status:prod": "node --env-file=.env.production dist/database/demo-cli.js status --remote",
     "test:integration": "vitest run --config ./vitest.config.e2e.ts",
     "admin:create:prod": "node --env-file=.env.production dist/database/create-admin.js"
   },

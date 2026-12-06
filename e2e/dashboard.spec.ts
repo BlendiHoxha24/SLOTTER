@@ -97,7 +97,8 @@ test('manual-confirmation business: owner confirms a pending request', async ({ 
   expect(booked).toBeTruthy()
 
   await signIn(page, 'clinic@demo.slotter.test')
-  await page.goto(`/biz/${biz.id}/appointments?status=PENDING`)
+  // Searched by name: a busy clinic has more pending requests than fit on one page.
+  await page.goto(`/biz/${biz.id}/appointments?status=PENDING&q=${encodeURIComponent(patient)}`)
   await page.getByText(patient).filter({ visible: true }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Confirm' }).click()

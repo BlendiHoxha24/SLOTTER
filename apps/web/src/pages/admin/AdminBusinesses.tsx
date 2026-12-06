@@ -75,6 +75,7 @@ function BusinessRow({ b, onToggle }: { b: AdminBusiness; onToggle: () => void }
           <div className="flex flex-wrap gap-1.5">
             {published ? <Pill tone="info">{t('admin.businesses.published')}</Pill> : <Pill tone="neutral">{t('admin.businesses.draft')}</Pill>}
             <ActivePill active={b.isActive} />
+            {b.isDemo && <Pill tone="neutral">{t('admin.demo')}</Pill>}
           </div>
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">

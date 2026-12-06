@@ -78,6 +78,8 @@ model User {
   platformRole PlatformRole @default(USER)
   isActive     Boolean      @default(true)
   locale       String       @default("en")
+  /// Created by the demo seeder; removed by demo:reset. Never set for real sign-ups.
+  isDemo       Boolean      @default(false)
   createdAt    DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime     @updatedAt @db.Timestamptz(6)
   deletedAt    DateTime?    @db.Timestamptz(6)
@@ -150,6 +152,8 @@ model Business {
   status      BusinessStatus @default(DRAFT)
   isActive    Boolean        @default(true)
   deactivatedReason String?
+  /// Created by the demo seeder; removed by demo:reset.
+  isDemo      Boolean        @default(false)
   publishedAt DateTime?      @db.Timestamptz(6)
 
   // Booking policy

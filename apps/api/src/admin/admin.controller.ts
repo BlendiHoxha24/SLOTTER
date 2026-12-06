@@ -37,7 +37,7 @@ export class AdminController {
     const where: Prisma.UserWhereInput = { deletedAt: null, ...(q.q ? { OR: [{ name: { contains: q.q, mode: 'insensitive' } }, { email: { contains: q.q, mode: 'insensitive' } }] } : {}) };
     const [total, rows] = await Promise.all([
       this.prisma.user.count({ where }),
-      this.prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * PAGE, take: PAGE, select: { id: true, name: true, email: true, platformRole: true, isActive: true, createdAt: true, _count: { select: { memberships: true, appointments: true } } } }),
+      this.prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * PAGE, take: PAGE, select: { id: true, name: true, email: true, platformRole: true, isActive: true, isDemo: true, createdAt: true, _count: { select: { memberships: true, appointments: true } } } }),
     ]);
     return { total, page: q.page, pageSize: PAGE, items: rows.map(({ _count, ...u }) => ({ ...u, createdAt: u.createdAt.toISOString(), memberships: _count.memberships, appointments: _count.appointments })) };
   }
@@ -74,7 +74,7 @@ export class AdminController {
       this.prisma.business.findMany({
         where, orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * PAGE, take: PAGE,
         select: {
-          id: true, name: true, slug: true, city: true, status: true, isActive: true, deactivatedReason: true, createdAt: true, description: true,
+          id: true, name: true, slug: true, city: true, status: true, isActive: true, isDemo: true, deactivatedReason: true, createdAt: true, description: true,
           category: { select: { name: true } },
           members: { where: { role: 'OWNER' }, select: { user: { select: { name: true, email: true } } } },
           _count: { select: { appointments: true, services: true, staff: true } },

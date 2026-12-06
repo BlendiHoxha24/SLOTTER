@@ -232,35 +232,157 @@ function StatsView({ s, zone }: { s: Stats; zone: string }) {
         <Figure label={t('business.overview.noShow')} value={s.period.noShow} hint={t('business.overview.lastNDays', { n: s.days })} />
       </div>
       <Trend s={s} zone={zone} />
+      <div className="grid gap-3 lg:grid-cols-12">
+        <PopularServices s={s} />
+        <StaffPerformance s={s} />
+        <Customers s={s} />
+      </div>
     </div>
   )
 }
 
+function PopularServices({ s }: { s: Stats }) {
+  const max = Math.max(1, ...s.topServices.map((x) => x.count))
+  return (
+    <section aria-labelledby="popular-title" className="surface-flat p-4 sm:p-5 lg:col-span-4">
+      <h3 id="popular-title" className="font-medium text-ink">
+        {t('business.overview.popularTitle')}
+      </h3>
+      <p className="mb-3 text-sm text-ink-muted">{t('business.overview.popularLead', { n: s.days })}</p>
+      {s.topServices.length === 0 ? (
+        <p className="text-sm text-ink-muted">{t('business.overview.popularEmpty')}</p>
+      ) : (
+        <ol className="flex flex-col gap-3">
+          {s.topServices.map((x) => (
+            <li key={x.name} className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate text-ink">{x.name}</span>
+                <span className="tabular shrink-0 text-ink-muted">{t('business.overview.bookedN', { n: x.count })}</span>
+              </div>
+              <div aria-hidden className="h-1.5 rounded-full bg-[rgb(70_52_34/0.08)]">
+                <div className="h-full rounded-full bg-ink-soft/70" style={{ width: `${(x.count / max) * 100}%` }} />
+              </div>
+              <span className="tabular text-xs text-ink-muted">{money(x.revenueCents, s.currency)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+function StaffPerformance({ s }: { s: Stats }) {
+  return (
+    <section aria-labelledby="staffperf-title" className="surface-flat p-4 sm:p-5 lg:col-span-5">
+      <h3 id="staffperf-title" className="font-medium text-ink">
+        {t('business.overview.staffTitle')}
+      </h3>
+      <p className="mb-3 text-sm text-ink-muted">{t('business.overview.staffLead', { n: s.days })}</p>
+      {s.staff.length === 0 ? (
+        <p className="text-sm text-ink-muted">{t('business.overview.staffEmpty')}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="tabular w-full text-left text-sm">
+            <thead>
+              <tr className="text-ink-muted">
+                <th scope="col" className="py-1 pr-3 font-medium">{t('business.overview.staffName')}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{t('business.overview.staffBooked')}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{t('business.overview.staffCompleted')}</th>
+                <th scope="col" className="py-1 pr-3 text-right font-medium">{t('business.overview.staffNoShow')}</th>
+                <th scope="col" className="py-1 text-right font-medium">{t('business.overview.staffRevenue')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.staff.map((x) => (
+                <tr key={x.id} className="border-t border-[rgb(70_52_34/0.07)]">
+                  <th scope="row" className="max-w-40 truncate py-1.5 pr-3 font-normal text-ink">{x.name}</th>
+                  <td className="py-1.5 pr-3 text-right">{x.booked}</td>
+                  <td className="py-1.5 pr-3 text-right">{x.completed}</td>
+                  <td className="py-1.5 pr-3 text-right">{x.noShow}</td>
+                  <td className="py-1.5 text-right">{money(x.revenueCents, s.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Customers({ s }: { s: Stats }) {
+  const { total, new: fresh } = s.customers
+  const returning = Math.max(0, total - fresh)
+  return (
+    <section aria-labelledby="customers-title" className="surface-flat flex flex-col p-4 sm:p-5 lg:col-span-3">
+      <h3 id="customers-title" className="font-medium text-ink">
+        {t('business.overview.customersTitle')}
+      </h3>
+      <p className="mb-3 text-sm text-ink-muted">{t('business.overview.customersLead', { n: s.days })}</p>
+      <span className="tabular font-display text-3xl text-ink">{total}</span>
+      {total > 0 && (
+        <div aria-hidden className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-[rgb(70_52_34/0.08)]">
+          <div className="h-full bg-ink-soft/70" style={{ width: `${(returning / total) * 100}%` }} />
+        </div>
+      )}
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <dt className="text-ink-muted">{t('business.overview.customersReturning')}</dt>
+          <dd className="tabular text-lg text-ink">{returning}</dd>
+          <dd className="text-xs text-ink-muted">{t('business.overview.customersReturningHint')}</dd>
+        </div>
+        <div>
+          <dt className="text-ink-muted">{t('business.overview.customersNew')}</dt>
+          <dd className="tabular text-lg text-ink">{fresh}</dd>
+          <dd className="text-xs text-ink-muted">{t('business.overview.customersNewHint')}</dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
 function Trend({ s, zone }: { s: Stats; zone: string }) {
+  const [metric, setMetric] = useState<'count' | 'revenue'>('count')
   const end = DateTime.now().setZone(zone).startOf('day')
   const start = end.minus({ days: s.days })
-  const map = new Map(s.trend.map((p) => [p.day, p.count]))
+  const map = new Map(s.trend.map((p) => [p.day, metric === 'count' ? p.count : p.revenueCents]))
   const series: { day: string; count: number }[] = []
   for (let d = start; d <= end; d = d.plus({ days: 1 })) series.push({ day: d.toISODate()!, count: map.get(d.toISODate()!) ?? 0 })
   const max = Math.max(1, ...series.map((p) => p.count))
   const total = series.reduce((n, p) => n + p.count, 0)
   const busiest = series.reduce((a, p) => (p.count > a.count ? p : a), series[0])
   const fmt = (day: string) => DateTime.fromISO(day).toFormat('d LLL')
+  const value = (n: number) => (metric === 'count' ? String(n) : money(n, s.currency))
 
   return (
     <figure className="surface-flat p-4 sm:p-5">
-      <figcaption className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-medium text-ink">{t('business.overview.trendTitle', { n: s.days })}</span>
-        <span className="text-sm text-ink-muted">{total === 0 ? t('business.overview.trendEmpty') : t('business.overview.trendSummary', { total, day: fmt(busiest.day), count: busiest.count })}</span>
+      <figcaption className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <span className="flex flex-col gap-0.5">
+          <span className="font-medium text-ink">{metric === 'count' ? t('business.overview.trendTitle', { n: s.days }) : t('business.overview.trendRevenueTitle', { n: s.days })}</span>
+          <span className="text-sm text-ink-muted">
+            {total === 0
+              ? t('business.overview.trendEmpty')
+              : metric === 'count'
+                ? t('business.overview.trendSummary', { total, day: fmt(busiest.day), count: busiest.count })
+                : t('business.overview.trendRevenueSummary', { total: value(total), day: fmt(busiest.day), amount: value(busiest.count) })}
+          </span>
+        </span>
+        <span role="group" aria-label={t('business.overview.trendMetric')} className="flex gap-2">
+          {(['count', 'revenue'] as const).map((m) => (
+            <button key={m} type="button" className="pebble text-sm" aria-pressed={metric === m} onClick={() => setMetric(m)}>
+              {m === 'count' ? t('business.overview.metricCount') : t('business.overview.metricRevenue')}
+            </button>
+          ))}
+        </span>
       </figcaption>
       {total > 0 && (
         <>
           <div aria-hidden className="relative flex h-36 items-end gap-px border-b border-[rgb(70_52_34/0.2)]">
             <span className="tabular absolute inset-x-0 top-0 border-t border-dashed border-[rgb(70_52_34/0.12)] pt-0.5 text-xs text-ink-muted">
-              {t('business.overview.trendMax')} {max}
+              {t('business.overview.trendMax')} {value(max)}
             </span>
             {series.map((p) => (
-              <div key={p.day} className="group relative flex h-full flex-1 items-end" title={`${fmt(p.day)}: ${p.count}`}>
+              <div key={p.day} className="group relative flex h-full flex-1 items-end" title={`${fmt(p.day)}: ${value(p.count)}`}>
                 <div className={cn('w-full rounded-t-[3px] bg-ink-soft/70', p.count === 0 && 'bg-transparent')} style={{ height: `${(p.count / max) * 100}%` }} />
               </div>
             ))}
@@ -279,7 +401,7 @@ function Trend({ s, zone }: { s: Stats; zone: string }) {
                   {t('business.overview.trendDay')}
                 </th>
                 <th scope="col" className="py-1 text-right font-medium">
-                  {t('business.overview.trendCount')}
+                  {metric === 'count' ? t('business.overview.trendCount') : t('business.overview.trendRevenue')}
                 </th>
               </tr>
             </thead>
@@ -287,7 +409,7 @@ function Trend({ s, zone }: { s: Stats; zone: string }) {
               {series.map((p) => (
                 <tr key={p.day} className="border-t border-[rgb(70_52_34/0.07)]">
                   <td className="py-1">{DateTime.fromISO(p.day).toFormat('ccc d LLL yyyy')}</td>
-                  <td className="py-1 text-right">{p.count}</td>
+                  <td className="py-1 text-right">{value(p.count)}</td>
                 </tr>
               ))}
             </tbody>

@@ -172,12 +172,40 @@ export class AppointmentsController {
       this.prisma.appointment.groupBy({ by: ['status'], where: { businessId, startsAt: { gte: since, lte: ts } }, _count: { _all: true } }),
       this.prisma.appointment.aggregate({ where: { businessId, status: 'COMPLETED', startsAt: { gte: since } }, _sum: { priceCents: true } }),
       this.prisma.appointment.aggregate({ where: { businessId, status: 'CONFIRMED', startsAt: { gt: ts } }, _sum: { priceCents: true } }),
-      this.prisma.$queryRaw<{ day: string; count: bigint }[]>`
-        SELECT to_char(("startsAt" AT TIME ZONE ${tz})::date, 'YYYY-MM-DD') AS day, count(*)::bigint AS count
+      this.prisma.$queryRaw<{ day: string; count: bigint; revenue: bigint }[]>`
+        SELECT to_char(("startsAt" AT TIME ZONE ${tz})::date, 'YYYY-MM-DD') AS day, count(*)::bigint AS count,
+               coalesce(sum("priceCents") FILTER (WHERE status = 'COMPLETED'), 0)::bigint AS revenue
         FROM "Appointment"
         WHERE "businessId" = ${businessId}::uuid AND status IN ('PENDING','CONFIRMED','COMPLETED','NO_SHOW')
           AND "startsAt" >= ${since} AND "startsAt" <= ${todayEnd}
         GROUP BY 1 ORDER BY 1`,
+    ]);
+    // Breakdowns over the same window as the trend: booked = pending, confirmed, completed or no-show.
+    const [services, staff, customers] = await Promise.all([
+      this.prisma.$queryRaw<{ name: string; count: bigint; revenue: bigint }[]>`
+        SELECT "serviceName" AS name, count(*)::bigint AS count,
+               coalesce(sum("priceCents") FILTER (WHERE status = 'COMPLETED'), 0)::bigint AS revenue
+        FROM "Appointment"
+        WHERE "businessId" = ${businessId}::uuid AND status IN ('PENDING','CONFIRMED','COMPLETED','NO_SHOW')
+          AND "startsAt" >= ${since} AND "startsAt" <= ${todayEnd}
+        GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 5`,
+      this.prisma.$queryRaw<{ id: string; name: string; booked: bigint; completed: bigint; noShow: bigint; revenue: bigint }[]>`
+        SELECT "staffId"::text AS id, max("staffName") AS name,
+               count(*) FILTER (WHERE status IN ('PENDING','CONFIRMED','COMPLETED','NO_SHOW'))::bigint AS booked,
+               count(*) FILTER (WHERE status = 'COMPLETED')::bigint AS completed,
+               count(*) FILTER (WHERE status = 'NO_SHOW')::bigint AS "noShow",
+               coalesce(sum("priceCents") FILTER (WHERE status = 'COMPLETED'), 0)::bigint AS revenue
+        FROM "Appointment"
+        WHERE "businessId" = ${businessId}::uuid AND "startsAt" >= ${since} AND "startsAt" <= ${todayEnd}
+        GROUP BY 1 ORDER BY revenue DESC, booked DESC`,
+      this.prisma.$queryRaw<{ total: bigint; new: bigint }[]>`
+        SELECT count(DISTINCT a."customerId")::bigint AS total,
+               count(DISTINCT a."customerId") FILTER (WHERE bc."firstBookedAt" >= ${since})::bigint AS new
+        FROM "Appointment" a
+        LEFT JOIN "BusinessCustomer" bc ON bc."businessId" = a."businessId" AND bc."userId" = a."customerId"
+        WHERE a."businessId" = ${businessId}::uuid AND a."customerId" IS NOT NULL
+          AND a.status IN ('PENDING','CONFIRMED','COMPLETED','NO_SHOW')
+          AND a."startsAt" >= ${since} AND a."startsAt" <= ${todayEnd}`,
     ]);
     const byStatus = Object.fromEntries(statusCounts.map((s) => [s.status, s._count._all]));
     return {
@@ -195,7 +223,10 @@ export class AppointmentsController {
       },
       revenueCents: revenue._sum.priceCents ?? 0,
       upcomingBookedCents: bookedValue._sum.priceCents ?? 0,
-      trend: trend.map((t) => ({ day: t.day, count: Number(t.count) })),
+      trend: trend.map((t) => ({ day: t.day, count: Number(t.count), revenueCents: Number(t.revenue) })),
+      topServices: services.map((x) => ({ name: x.name, count: Number(x.count), revenueCents: Number(x.revenue) })),
+      staff: staff.map((x) => ({ id: x.id, name: x.name, booked: Number(x.booked), completed: Number(x.completed), noShow: Number(x.noShow), revenueCents: Number(x.revenue) })),
+      customers: { total: Number(customers[0]?.total ?? 0), new: Number(customers[0]?.new ?? 0) },
     };
   }
 }

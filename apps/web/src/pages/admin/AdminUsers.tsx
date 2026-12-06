@@ -67,6 +67,7 @@ export default function AdminUsers() {
                       <span className="flex flex-wrap items-center gap-2 font-medium text-ink">
                         {u.name}
                         {u.id === meId && <span className="rounded-full bg-clay-200 px-2 py-0.5 text-xs font-medium text-ink-soft">{t('admin.users.you')}</span>}
+                        {u.isDemo && <span className="rounded-full bg-clay-200 px-2 py-0.5 text-xs font-medium text-ink-soft">{t('admin.demo')}</span>}
                       </span>
                       <span className="block break-all text-ink-muted">{u.email}</span>
                     </th>
@@ -93,6 +94,7 @@ export default function AdminUsers() {
                   <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
                     {u.name}
                     {u.id === meId && <span className="rounded-full bg-clay-200 px-2 py-0.5 text-xs font-medium text-ink-soft">{t('admin.users.you')}</span>}
+                        {u.isDemo && <span className="rounded-full bg-clay-200 px-2 py-0.5 text-xs font-medium text-ink-soft">{t('admin.demo')}</span>}
                   </p>
                   <p className="break-all text-sm text-ink-muted">{u.email}</p>
                 </div>

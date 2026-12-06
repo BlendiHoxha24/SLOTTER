@@ -22,6 +22,7 @@ export interface AdminUser {
   email: string
   platformRole: PlatformRole
   isActive: boolean
+  isDemo: boolean
   createdAt: string
   memberships: number
   appointments: number
@@ -34,6 +35,7 @@ export interface AdminBusiness {
   city: string
   status: 'DRAFT' | 'PUBLISHED'
   isActive: boolean
+  isDemo: boolean
   deactivatedReason: string | null
   createdAt: string
   description: string

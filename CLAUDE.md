@@ -34,6 +34,9 @@ Tailwind 4, React Router 8, TanStack Query). Read `ARCHITECTURE.md` first; desig
 - E2E: Playwright uses the installed Chrome (`E2E_CHANNEL`, default `chrome`); `signIn` caches
   sessions in `test-results/.auth/` because sign-in is rate limited (10/min/IP). Do not raise the
   limit to make tests pass. Demo data: `db:seed:demo` with `SEED_DEMO_PASSWORD` = `E2E_DEMO_PASSWORD`.
+- Demo environment (`src/database/demo/`, `demo-cli.ts`, DEMO_ACCOUNTS.md): rows marked `isDemo`;
+  reset deletes only those. Keep the e2e entities (atelier-fade, dental-studio-gashi, owner@/barber@/
+  clinic@/customer@) compatible. Bookings are placed with the real engine; never print passwords.
 - Dev origins other than 5173 (5174, 4173 preview) must be in `CORS_ORIGINS` or mutations get
   `CSRF_REJECTED`.
 - Deploy config: `render.yaml` (API), `netlify.toml` (web, `/api` proxy, CSP), `.github/workflows/ci.yml`.

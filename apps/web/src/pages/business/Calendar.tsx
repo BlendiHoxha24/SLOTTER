@@ -20,10 +20,10 @@ const HOUR_PX = 56
 const STATUS_BLOCK: Record<AppointmentStatus, string> = {
   PENDING: 'bg-pending-tint text-pending border-pending',
   CONFIRMED: 'bg-confirmed-tint text-confirmed border-confirmed',
-  REJECTED: 'bg-rejected-tint text-rejected border-rejected opacity-80',
-  CANCELLED: 'bg-cancelled-tint text-cancelled border-cancelled opacity-80',
+  REJECTED: 'bg-rejected-tint text-rejected border-rejected border-dashed',
+  CANCELLED: 'bg-cancelled-tint text-cancelled border-cancelled border-dashed',
   COMPLETED: 'bg-completed-tint text-completed border-completed',
-  NO_SHOW: 'bg-noshow-tint text-noshow border-noshow opacity-80',
+  NO_SHOW: 'bg-noshow-tint text-noshow border-noshow border-dashed',
 }
 
 export default function Calendar() {
@@ -287,12 +287,14 @@ function TimeGrid({ data, days, view, zone, today, onOpen, onDay }: { data: Cale
                     onClick={() => onOpen(p.a.id)}
                     className={cn('absolute overflow-hidden rounded-[8px] border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight shadow-[var(--shadow-raised-sm)] hover:z-10 focus-visible:z-10', STATUS_BLOCK[p.a.status])}
                     style={{ top: y(p.top) + 1, height: Math.max(22, y(p.bottom) - y(p.top) - 2), left: `calc(${(p.lane / p.lanes) * 100}% + 2px)`, width: `calc(${100 / p.lanes}% - 4px)` }}
-                    aria-label={`${DateTime.fromISO(p.a.startsAt, { zone }).toFormat('HH:mm')}–${DateTime.fromISO(p.a.endsAt, { zone }).toFormat('HH:mm')}, ${p.a.customerName}, ${p.a.serviceName}, ${p.a.staffName}, ${t(`common.status.${p.a.status}`)}`}
                   >
-                    <span className="tabular block font-semibold">{DateTime.fromISO(p.a.startsAt, { zone }).toFormat('HH:mm')}</span>
+                    <span className="tabular block font-semibold">
+                      {DateTime.fromISO(p.a.startsAt, { zone }).toFormat('HH:mm')}
+                      <span className="sr-only">–{DateTime.fromISO(p.a.endsAt, { zone }).toFormat('HH:mm')},</span>
+                    </span>
                     <span className="block truncate text-ink">{p.a.customerName}</span>
                     <span className="block truncate text-ink-soft">{p.a.serviceName}</span>
-                    {view === 'week' && data.staff.length > 1 && <span className="block truncate text-ink-muted">{p.a.staffName}</span>}
+                    {view === 'week' && data.staff.length > 1 ? <span className="block truncate text-ink-muted">{p.a.staffName}</span> : <span className="sr-only">{p.a.staffName}</span>}
                     <span className="block truncate font-medium">{t(`common.status.${p.a.status}`)}</span>
                   </button>
                 ))}
@@ -372,11 +374,11 @@ function MonthGrid({ data, days, month, today, zone, onDay, onOpen }: { data: Ca
           const active = items.filter((a) => a.status === 'PENDING' || a.status === 'CONFIRMED' || a.status === 'COMPLETED')
           const inMonth = dt.month === month
           return (
-            <div key={d} className={cn('flex min-h-16 flex-col gap-1 border-b border-l border-[rgb(70_52_34/0.08)] p-1 sm:min-h-28 sm:p-1.5', working.has(d) ? 'bg-clay-50' : 'bg-clay-300/40', !inMonth && 'opacity-60')}>
+            <div key={d} className={cn('flex min-h-16 flex-col gap-1 border-b border-l border-[rgb(70_52_34/0.08)] p-1 sm:min-h-28 sm:p-1.5', working.has(d) ? 'bg-clay-50' : 'bg-clay-300/40')}>
               <button
                 type="button"
                 onClick={() => onDay(d)}
-                className={cn('tabular flex min-h-9 w-full items-center justify-between gap-1 rounded-[8px] px-1.5 text-left text-sm hover:bg-clay-200/70', d === today ? 'font-semibold text-ember-700' : 'text-ink')}
+                className={cn('tabular flex min-h-9 w-full items-center justify-between gap-1 rounded-[8px] px-1.5 text-left text-sm hover:bg-clay-200/70', d === today ? 'font-semibold text-ember-700' : inMonth ? 'text-ink' : 'text-ink-muted')}
               >
                 <span>
                   <span className="sr-only">{dt.toFormat('cccc')} </span>

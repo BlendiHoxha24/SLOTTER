@@ -2,6 +2,7 @@ export const admin = {
   heading: 'Platform administration',
   headingLead: 'SLOTTER admin',
   backToSite: 'Back to the site',
+  demo: 'Demo',
   nav: {
     overview: 'Overview',
     users: 'Users',

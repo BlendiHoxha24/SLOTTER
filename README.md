@@ -38,15 +38,15 @@ npm run build:shared
 npm run dev:db                               # terminal 1: PostgreSQL on port 54329, keep it running
 npm run db:migrate -w @slotter/api           # terminal 2: create the tables
 npm run build -w @slotter/api
-npm run db:seed:demo -w @slotter/api         # optional demo businesses; prints the demo password once
+npm run demo:seed -w @slotter/api            # optional demo environment; passwords go to DEMO_CREDENTIALS.local.md
 
 npm run dev:api                              # terminal 2: API on http://localhost:3000
 npm run dev:web                              # terminal 3: app on http://localhost:5173
 ```
 
-Demo accounts (after `db:seed:demo`): `owner@demo.slotter.test`, `barber@demo.slotter.test`
-(staff), `clinic@demo.slotter.test`, `customer@demo.slotter.test`. Set `SEED_DEMO_PASSWORD` before
-seeding to choose the password instead of a random one.
+The demo environment adds 15 fictional businesses, about 320 customers and 90 days of bookings.
+[DEMO_ACCOUNTS.md](DEMO_ACCOUNTS.md) lists the accounts for every role and explains passwords, refresh
+and reset. Set `SEED_DEMO_PASSWORD` before seeding to choose the password instead of a random one.
 
 Create an administrator (there is no default admin account):
 
@@ -68,7 +68,8 @@ The script asks for the password with hidden input.
 | `npm run build` | Production build of all workspaces |
 
 End-to-end tests use the installed Google Chrome (`E2E_CHANNEL=chrome`) and the demo accounts
-(`E2E_DEMO_PASSWORD`, plus an admin `admin@demo.slotter.test` created with `admin:create`).
+(`E2E_DEMO_PASSWORD`, the same value as `SEED_DEMO_PASSWORD` when the demo was seeded; the demo
+includes the admin `admin@demo.slotter.test`).
 Set `E2E_BASE_URL` to test another address.
 
 ## Deployment

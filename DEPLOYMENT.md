@@ -114,6 +114,12 @@ account with that e-mail already exists, the script promotes it only after you e
 account's password, and it ends the account's existing sessions. Do not run `db:seed:demo`
 against production.
 
+### Demo data
+
+The live site carries the fictional demo environment described in [DEMO_ACCOUNTS.md](DEMO_ACCOUNTS.md).
+`npm run demo:refresh:prod -w @slotter/api` rebuilds it around today, using `apps/api/.env.production`. Its
+passwords stay in the git-ignored `DEMO_CREDENTIALS.local.md`. `demo-cli.js reset --remote` removes it.
+
 ## 5. Check the deployment
 
 - `https://<site>/api/v1/health` returns `{"status":"ok", ...}`.

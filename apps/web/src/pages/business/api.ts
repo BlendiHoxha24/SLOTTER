@@ -59,8 +59,14 @@ export interface Stats {
   period: { completed: number; cancelled: number; rejected: number; noShow: number; confirmedPast: number }
   revenueCents: number
   upcomingBookedCents: number
-  trend: { day: string; count: number }[]
+  trend: { day: string; count: number; revenueCents: number }[]
+  topServices: { name: string; count: number; revenueCents: number }[]
+  staff: { id: string; name: string; booked: number; completed: number; noShow: number; revenueCents: number }[]
+  customers: { total: number; new: number }
 }
+
+type StatsResponse = Omit<Stats, 'topServices' | 'staff' | 'customers' | 'trend'> &
+  Partial<Pick<Stats, 'topServices' | 'staff' | 'customers'>> & { trend: { day: string; count: number; revenueCents?: number }[] }
 
 export interface StaffAccount {
   email: string
@@ -222,7 +228,14 @@ export function useBusiness() {
 
 export function useStats(days: number, enabled = true) {
   const id = useBizId()
-  return useQuery({ queryKey: bizKey(id, 'stats', days), queryFn: ({ signal }) => get<Stats>(`${base(id)}/stats?days=${days}`, signal), enabled, placeholderData: keepPreviousData })
+  return useQuery({
+    queryKey: bizKey(id, 'stats', days),
+    queryFn: ({ signal }) => get<StatsResponse>(`${base(id)}/stats?days=${days}`, signal),
+    // Fills the breakdowns an older API does not send yet (the web can deploy before the API).
+    select: (s): Stats => ({ ...s, topServices: s.topServices ?? [], staff: s.staff ?? [], customers: s.customers ?? { total: 0, new: 0 }, trend: s.trend.map((p) => ({ ...p, revenueCents: p.revenueCents ?? 0 })) }),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
 }
 
 export function useStaff() {

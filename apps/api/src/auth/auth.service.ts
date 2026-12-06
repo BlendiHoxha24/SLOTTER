@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { randomToken, sha256 } from '../common/crypto.js';
 import { AppError, isUniqueViolation } from '../common/errors.js';
 import { AuditService } from '../common/audit.service.js';
+import { DEMO_DOMAIN } from '../database/demo/catalog.js';
 import { MailService } from '../notifications/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SessionService } from './session.js';
@@ -57,6 +58,8 @@ export class AuthService {
 
   async register(input: Required<RegisterInput>, userAgent?: string) {
     const email = input.email.toLowerCase();
+    // Demo accounts are created only by the demo seeder; nobody can register into that domain.
+    if (email.endsWith(`@${DEMO_DOMAIN}`)) throw new AppError('EMAIL_RESERVED', 'This e-mail domain is reserved. Use your own e-mail address.', HttpStatus.BAD_REQUEST);
     try {
       const user = await this.prisma.user.create({
         data: { email, name: input.name, phone: input.phone || null, passwordHash: await this.hash(input.password) },

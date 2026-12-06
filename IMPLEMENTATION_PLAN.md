@@ -27,6 +27,7 @@ Legend: [x] done and checked · [~] partial · [ ] not started. Updated as work 
 - [x] 21. GitHub publication: https://github.com/BlendiHoxha24/SLOTTER (public, CI green, private vulnerability reporting on)
 - [x] 22. Free deployment: https://slotter-281.netlify.app → Render `slotter-api` (signed proxy) → Neon `slotter`; auto-deploy from `main` on both
 - [x] 23. Final verification: production journey test 3/3 twice (second run on the Git-built deploy), headers, CSRF/CORS, proxy refusal, rate limit
+- [x] 24. Demo environment (DEMO_ACCOUNTS.md): 15 fictional businesses in 7 categories, ~320 customers, 90 days of history plus 3 weeks ahead, placed with the scheduling engine; `isDemo` flag, safe reset, demo domain reserved at registration; owner overview gained revenue per day, popular services, staff performance and customer counts. Tests: API unit +7, integration +5
 
 ## Decisions log
 
@@ -37,6 +38,7 @@ Legend: [x] done and checked · [~] partial · [ ] not started. Updated as work 
 | 2026-12-06 | Exclusion constraints + advisory locks | DB-level guarantee plus serialised schedule checks |
 | 2026-12-06 | Embedded PostgreSQL 17 for dev/tests | No Docker or local Postgres on the dev machine; real PG semantics |
 | 2026-12-06 | Images in PostgreSQL (≤ 400 KB) | Render disk is ephemeral; no card-free object storage chosen |
+| 2026-12-06 | Demo rows marked `isDemo`, created by a CLI, passwords in a git-ignored local file | Resettable without touching real data; no credentials in code, commits or chat |
 | 2026-12-06 | Plan Mode not used | Owner asked for uninterrupted autonomous execution; planning is recorded in these files instead |
 | 2026-12-06 | Reset token in the URL fragment | Keeps it out of server logs, the Netlify proxy and `Referer` |
 | 2026-12-06 | E2E sessions cached per account | Sign-in is rate limited (10/min/IP) on purpose; tests reuse a session instead of weakening the limit |
