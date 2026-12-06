@@ -22,7 +22,8 @@ at Neon, Render and Netlify (signing up with GitHub is fine).
 
 1. Create a project (PostgreSQL 17, a region near your users, e.g. Frankfurt).
 2. Copy the **direct** connection string (not the pooled one; migrations need a direct
-   connection). It ends in `?sslmode=require`.
+   connection). Change its `sslmode=require` to `sslmode=verify-full` (full certificate checks;
+   Neon supports it and the Node driver will otherwise warn).
 
 The API applies migrations and creates the categories on every start, so there is nothing to run
 by hand. The `btree_gist` extension needed by the double-booking constraints is created by the
@@ -60,7 +61,8 @@ reads and tells the user the server may be waking up.
    headers; leave the UI fields empty.
 2. Site configuration → Environment variables: add `PROXY_SIGNING_SECRET` with the same secret,
    scope including **Runtime** (Netlify signs every `/api` request with it; without it the API
-   answers 403 `PROXY_REQUIRED`).
+   answers 403 `PROXY_REQUIRED`). On the free plan scopes cannot be chosen and the variable gets
+   all of them, which is fine: only `VITE_*` variables reach the browser bundle.
 3. Optional build variable: `VITE_SUPPORT_URL` (the contact page link; defaults to the
    repository's GitHub issues).
 4. Deploy, then open the site. If you change the site name, update `APP_URL`, `API_PUBLIC_URL` and
