@@ -1,111 +1,156 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import 'tailwindcss';
+@import '@fontsource-variable/fraunces/full.css';
+@import '@fontsource-variable/instrument-sans';
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+/* ============================================================
+   SLOTTER design tokens — "clay time"
+   Surrealism + neumorphism: warm sculpted clay surfaces, one ember
+   accent for the primary action, an ink type system, and status
+   colours reserved for meaning. Depth never carries meaning alone:
+   every surface keeps a hairline edge and every control a focus ring.
+   ============================================================ */
+@theme {
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* Clay surfaces */
+  --color-clay-50: #f7f3ed;
+  --color-clay-100: #ede6db;
+  --color-clay-200: #e2d9cb;
+  --color-clay-300: #d2c5b3;
+  --color-clay-400: #b5a690;
 
-  @media (max-width: 1024px) {
-    font-size: 16px;
+  /* Ink (text) — contrast on clay-100: ink 15.6:1, ink-soft 9.1:1, ink-muted 5.3:1 */
+  --color-ink: #1f1a17;
+  --color-ink-soft: #453d37;
+  --color-ink-muted: #615750;
+
+  /* The single accent: ember. White on ember-600 = 5.4:1 */
+  --color-ember-50: #fbeee9;
+  --color-ember-100: #f5d8ce;
+  --color-ember-500: #c24d33;
+  --color-ember-600: #a83d26;
+  --color-ember-700: #8a301d;
+
+  /* Illustration-only dusk tones (never used for UI meaning) */
+  --color-dusk-200: #c9d3dc;
+  --color-dusk-400: #8ea2b4;
+  --color-dusk-700: #3e4d5c;
+
+  /* Status (text colour on its tint ≥ 4.5:1) */
+  --color-pending: #855a00;
+  --color-pending-tint: #f6e7c4;
+  --color-confirmed: #24613d;
+  --color-confirmed-tint: #d7ead9;
+  --color-rejected: #9a2a24;
+  --color-rejected-tint: #f4d9d4;
+  --color-cancelled: #5c534c;
+  --color-cancelled-tint: #e3ddd5;
+  --color-completed: #2f4f73;
+  --color-completed-tint: #d8e2ee;
+  --color-noshow: #6e3762;
+  --color-noshow-tint: #eddaea;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 34px;
+
+  --shadow-raised: -6px -6px 14px rgb(255 252 246 / 0.9), 7px 8px 18px rgb(120 98 72 / 0.28);
+  --shadow-raised-sm: -3px -3px 8px rgb(255 252 246 / 0.9), 4px 4px 10px rgb(120 98 72 / 0.26);
+  --shadow-floating: -10px -10px 26px rgb(255 252 246 / 0.85), 18px 22px 40px rgb(98 78 55 / 0.3);
+  --shadow-inset: inset 3px 3px 7px rgb(120 98 72 / 0.25), inset -3px -3px 7px rgb(255 252 246 / 0.95);
+  --shadow-inset-deep: inset 5px 5px 12px rgb(120 98 72 / 0.32), inset -5px -5px 12px rgb(255 252 246 / 0.95);
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-rise: rise 520ms var(--ease-out) both;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+@layer base {
+  html {
+    background: var(--color-clay-100);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body { min-height: 100dvh; }
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    font-variation-settings: 'SOFT' 100, 'WONK' 1, 'opsz' 72;
+    letter-spacing: -0.015em;
+  }
+  ::selection { background: var(--color-ember-100); color: var(--color-ink); }
+  :focus-visible { outline: 3px solid var(--color-ember-600); outline-offset: 3px; border-radius: 6px; }
+  [hidden] { display: none !important; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  /* Surfaces */
+  .surface {
+    background: var(--color-clay-100);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-raised), inset 0 0 0 1px rgb(255 255 255 / 0.35);
+    outline: 1px solid rgb(70 52 34 / 0.06);
+  }
+  .surface-flat {
+    background: var(--color-clay-50);
+    border-radius: var(--radius-md);
+    outline: 1px solid rgb(70 52 34 / 0.09);
+  }
+  .well {
+    background: var(--color-clay-100);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-inset);
   }
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+  /* Form controls: carved into the clay */
+  .field-input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.6rem 0.95rem;
+    background: var(--color-clay-100);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-inset);
+    border: 1px solid rgb(70 52 34 / 0.1);
+    color: var(--color-ink);
+    font-size: 0.95rem;
   }
-}
+  .field-input::placeholder { color: rgb(97 87 80 / 0.75); }
+  .field-input:focus-visible { outline: 3px solid var(--color-ember-600); outline-offset: 1px; }
+  .field-input[aria-invalid='true'] { border-color: var(--color-rejected); }
+  .field-input:disabled { opacity: 0.6; cursor: not-allowed; }
 
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+  /* Pebble: a sculpted, pressable choice (time slots, chips) */
+  .pebble {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    background: var(--color-clay-100);
+    box-shadow: var(--shadow-raised-sm);
+    outline: 1px solid rgb(70 52 34 / 0.06);
+    font-weight: 500;
+    transition: transform 150ms var(--ease-out);
   }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+  .pebble:hover { transform: translateY(-1px); }
+  .pebble:active { transform: translateY(1px) scale(0.98); }
+  .pebble[aria-pressed='true'], .pebble[aria-checked='true'], .pebble[data-selected='true'] {
+    box-shadow: var(--shadow-inset-deep);
+    color: var(--color-ember-700);
+    outline: 2px solid var(--color-ember-600);
   }
-}
-p {
-  margin: 0;
+  .pebble:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
