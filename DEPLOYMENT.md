@@ -68,6 +68,24 @@ reads and tells the user the server may be waking up.
 4. Deploy, then open the site. If you change the site name, update `APP_URL`, `API_PUBLIC_URL` and
    `CORS_ORIGINS` on Render to match.
 
+## Live deployment (2026-12-06)
+
+| Part | Where | Plan |
+| --- | --- | --- |
+| Web | https://slotter-281.netlify.app (Netlify site `slotter-281`, builds `main` from GitHub) | Free |
+| API | `slotter-api` on Render, Frankfurt, https://slotter-api.onrender.com (refuses requests that do not come through Netlify) | Free |
+| Database | Neon project `slotter`, Frankfurt, PostgreSQL 18 | Free |
+
+Production values live only in the hosting dashboards and in the git-ignored
+`apps/api/.env.production` on the operator's machine. Netlify team-login protection
+(`sso_login`) was switched off for this site so the public can open it.
+
+Check a deployment end to end (creates and then removes its own accounts and business):
+
+```sh
+E2E_PRODUCTION=1 E2E_BASE_URL=https://slotter-281.netlify.app npx playwright test e2e/production.spec.ts --project=desktop
+```
+
 ## 4. First administrator
 
 From your own computer, with the production database URL in your shell only (never in a file in
@@ -79,7 +97,19 @@ DATABASE_URL='<Neon direct URL>' ADMIN_EMAIL=you@example.com ADMIN_NAME="Your Na
   npm run admin:create -w @slotter/api
 ```
 
-The script asks for the password. Create the administrator **before** you share the site. If an
+The script asks for the password. Create the administrator **before** you share the site.
+
+Without typing a password into a terminal: register on the live site with the address you want
+to use (only you know that password), then run, with `apps/api/.env.production` in place:
+
+```sh
+npm run build -w @slotter/api
+ADMIN_EMAIL=you@example.com ADMIN_SELF_REGISTERED=yes npm run admin:create:prod -w @slotter/api
+```
+
+`ADMIN_SELF_REGISTERED=yes` skips the password check. Use it only for an account you registered
+yourself: sign-up fails for an address that is already taken, so a successful sign-up proves
+nobody else holds it. The account's sessions end; sign in again to see the admin panel. If an
 account with that e-mail already exists, the script promotes it only after you enter that
 account's password, and it ends the account's existing sessions. Do not run `db:seed:demo`
 against production.

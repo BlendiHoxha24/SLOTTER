@@ -5,6 +5,11 @@
  *
  * Without ADMIN_PASSWORD the script asks for it (input hidden). No default password exists.
  * Run it from a trusted machine with the production DATABASE_URL, or locally.
+ *
+ * Production, with the git-ignored apps/api/.env.production:
+ *   ADMIN_EMAIL=you@example.com npm run admin:create:prod -w @slotter/api
+ * For an account the operator has just registered on the site themselves (so the password is
+ * only ever typed into the sign-up form), add ADMIN_SELF_REGISTERED=yes.
  */
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
@@ -37,9 +42,16 @@ async function main() {
       // Promote only when the operator proves they know the account's password, and end every
       // session that existed before (an attacker's session must not become an admin session).
       if (existing.deletedAt) throw new Error('That account was deleted. Use another e-mail address.');
-      const password = process.env.ADMIN_PASSWORD || (await ask(`An account for ${email} exists. Its password: `, true));
-      if (!(await bcrypt.compare(password, existing.passwordHash))) {
-        throw new Error('Password does not match the existing account. Nothing was changed. If you did not create this account, someone else did: use another e-mail address.');
+      // ADMIN_SELF_REGISTERED=yes: the operator has just registered this address on the site
+      // themselves (registration fails for an address that is already taken, so nobody else holds
+      // it). Their password then never has to be typed anywhere but the sign-up form.
+      if (process.env.ADMIN_SELF_REGISTERED === 'yes') {
+        console.log(`Account ${email} was created ${existing.createdAt.toISOString()}; promoting it because ADMIN_SELF_REGISTERED=yes.`);
+      } else {
+        const password = process.env.ADMIN_PASSWORD || (await ask(`An account for ${email} exists. Its password: `, true));
+        if (!(await bcrypt.compare(password, existing.passwordHash))) {
+          throw new Error('Password does not match the existing account. Nothing was changed. If you did not create this account, someone else did: use another e-mail address.');
+        }
       }
       await prisma.$transaction([
         prisma.user.update({ where: { id: existing.id }, data: { platformRole: 'ADMIN', isActive: true } }),

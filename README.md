@@ -17,6 +17,9 @@ services, opening hours, breaks, days off and every appointment from one dashboa
 No double booking: PostgreSQL exclusion constraints plus per-staff advisory locks, with DST-aware
 scheduling in each business's timezone. Details in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+**Live:** https://slotter-281.netlify.app · API behind it on Render · database on Neon (all free
+plans; see [DEPLOYMENT.md](DEPLOYMENT.md)).
+
 ## Stack
 
 npm workspaces: `packages/shared` (Zod schemas and domain rules shared by both apps), `apps/api`

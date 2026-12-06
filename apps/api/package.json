@@ -25,7 +25,8 @@
     "db:seed": "node dist/database/seed.js",
     "db:seed:demo": "node dist/database/seed.js --demo",
     "admin:create": "node dist/database/create-admin.js",
-    "test:integration": "vitest run --config ./vitest.config.e2e.ts"
+    "test:integration": "vitest run --config ./vitest.config.e2e.ts",
+    "admin:create:prod": "node --env-file=.env.production dist/database/create-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
