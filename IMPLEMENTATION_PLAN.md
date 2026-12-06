@@ -24,9 +24,9 @@ Legend: [x] done and checked · [~] partial · [ ] not started. Updated as work 
 - [x] 18. Automated tests (unit, integration, e2e desktop + mobile, a11y): shared 13, API unit 41, web 20, integration 34, e2e 74
 - [x] 19. Responsive and visual refinement, Unslop audit (polish mode: calendar legend, overview chart empty state, completed checklist, arrow placement)
 - [x] 20. Production configuration (Render blueprint, Netlify config, CI, env docs); production build passes the desktop e2e suite behind the Netlify CSP
-- [ ] 21. GitHub publication
-- [ ] 22. Free deployment (needs owner's Neon/Render/Netlify sign-in)
-- [ ] 23. Final verification
+- [x] 21. GitHub publication: https://github.com/BlendiHoxha24/SLOTTER (public, CI green, private vulnerability reporting on)
+- [x] 22. Free deployment: https://slotter-281.netlify.app → Render `slotter-api` (signed proxy) → Neon `slotter`; auto-deploy from `main` on both
+- [x] 23. Final verification: production journey test 3/3 twice (second run on the Git-built deploy), headers, CSRF/CORS, proxy refusal, rate limit
 
 ## Decisions log
 
