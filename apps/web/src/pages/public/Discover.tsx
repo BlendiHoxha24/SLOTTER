@@ -6,14 +6,13 @@ import { EmptyState, ErrorState, PageHeader, Pagination, Skeleton } from '../../
 import { SelectField, TextField } from '../../components/ui/Field'
 import { t } from '../../i18n'
 import { BusinessCard } from './BusinessCard'
-import { useCategories, useDiscover } from './queries'
+import { discoverParams, useCategories, useDiscover } from './queries'
 
 export default function Discover() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
   const city = params.get('city') ?? ''
   const category = params.get('category') ?? ''
-  const page = Math.max(1, Number(params.get('page')) || 1)
 
   const [draftQ, setDraftQ] = useState(q)
   const [draftCity, setDraftCity] = useState(city)
@@ -23,7 +22,7 @@ export default function Discover() {
   }, [q, city])
 
   const cats = useCategories()
-  const list = useDiscover({ q: q || undefined, city: city || undefined, category: category || undefined, page })
+  const list = useDiscover(discoverParams(params))
 
   const update = (next: Record<string, string>) => {
     const p = new URLSearchParams(params)

@@ -1,8 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible, registerNew } from './helpers'
 
-/** Moves through the day strip until a day with free times shows up; returns the first slot. */
-async function pickFirstFreeSlot(page: Page) {
+/**
+ * Moves through the day strip until a day with free times shows up; returns the first slot.
+ * `skipFirstDay` starts from the day after the one shown first (normally today), so the booking is
+ * outside the business's change window and can still be cancelled online, whatever the time of day.
+ */
+async function pickFirstFreeSlot(page: Page, { skipFirstDay = false } = {}) {
+  if (skipFirstDay) {
+    const days = page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio')
+    await expect(days.first()).toBeVisible()
+    const checked = await days.evaluateAll((els) => els.findIndex((e) => e.getAttribute('aria-checked') === 'true'))
+    await days.nth(checked + 1).click()
+  }
   for (let i = 0; i < 14; i++) {
     const slots = page.getByRole('radiogroup', { name: 'Time' }).getByRole('radio')
     const empty = page.getByText('No free times on this day.')
@@ -22,7 +32,7 @@ test('a new customer books, sees, and cancels an appointment', async ({ page }) 
   await page.getByRole('link', { name: 'Book: Haircut', exact: true }).click()
 
   await page.getByRole('button', { name: /Anyone available/ }).click()
-  const slot = await pickFirstFreeSlot(page)
+  const slot = await pickFirstFreeSlot(page, { skipFirstDay: true })
   const slotLabel = (await slot.textContent())!.trim()
   await slot.click()
   await expect(slot).toHaveAttribute('aria-checked', 'true')

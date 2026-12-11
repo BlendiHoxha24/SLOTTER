@@ -43,9 +43,12 @@ export class AvailabilityService {
     opts: { now?: Date; excludeAppointmentId?: string; ignoreAdvanceRules?: boolean } = {},
   ): Promise<Omit<EngineInput, 'date'>> {
     const staffIds = staff.map((s) => s.id);
-    const links = await db.serviceResource.findMany({ where: { serviceId: service.id, resource: { isActive: true, businessId: business.id } }, select: { resourceId: true } });
+    const [links, linkCount] = await Promise.all([
+      db.serviceResource.findMany({ where: { serviceId: service.id, resource: { isActive: true, businessId: business.id } }, select: { resourceId: true } }),
+      db.serviceResource.count({ where: { serviceId: service.id } }),
+    ]);
     const resourceIds = links.map((l) => l.resourceId);
-    const needsResources = (await db.serviceResource.count({ where: { serviceId: service.id } })) > 0;
+    const needsResources = linkCount > 0;
 
     const windowStart = DateTime.fromISO(addDays(fromDate, -2), { zone: business.timezone }).toJSDate();
     const windowEnd = DateTime.fromISO(addDays(toDate, 3), { zone: business.timezone }).toJSDate();

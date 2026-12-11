@@ -64,7 +64,7 @@ export default function Customers() {
             {list.data.items.map((c) => (
               <li key={c.userId}>
                 <Link to={c.userId} className="surface-flat flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-clay-100">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-full sm:basis-60">
                     <span className="block truncate font-medium text-ink">{c.name}</span>
                     <span className="block truncate text-sm text-ink-muted">
                       {c.email}

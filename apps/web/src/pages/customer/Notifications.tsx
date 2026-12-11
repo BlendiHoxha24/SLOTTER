@@ -7,25 +7,20 @@ import { EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/u
 import { useDocumentTitle } from './account/useDocumentTitle'
 import { useToast } from '../../components/ui/Toast'
 import { t } from '../../i18n'
-import { errorMessage, get, post } from '../../lib/api'
+import { errorMessage, post } from '../../lib/api'
 import { meKey, useMe } from '../../lib/auth'
 import { cn } from '../../lib/cn'
 import { notificationTarget } from './account/notificationTarget'
 import { absoluteTime, relative } from './account/time'
 
-interface NotificationList {
-  items: NotificationDto[]
-  unread: number
-}
-
-const key = ['notifications'] as const
+import { notificationsKey as key, notificationsQuery, type NotificationList } from './queries'
 
 export default function Notifications() {
   useDocumentTitle(t('account.notifications.title'))
   const qc = useQueryClient()
   const toast = useToast()
   const me = useMe()
-  const list = useQuery({ queryKey: key, queryFn: ({ signal }) => get<NotificationList>('/notifications', signal) })
+  const list = useQuery(notificationsQuery)
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: key })

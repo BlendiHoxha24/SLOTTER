@@ -91,15 +91,14 @@ export class AppointmentsController {
   /** Calendar data: appointments plus working windows (to shade unavailable time). */
   @Get('calendar')
   async calendar(@Param('businessId') businessId: string, @CurrentMembership() m: ResolvedMembership, @Query({ schema: calendarSchema }) q: z.output<typeof calendarSchema>) {
-    const business = await this.prisma.business.findUniqueOrThrow({ where: { id: businessId } });
     const days = DateTime.fromISO(q.to).diff(DateTime.fromISO(q.from), 'days').days;
     const to = days > 42 ? DateTime.fromISO(q.from).plus({ days: 42 }).toISODate()! : q.to;
     const staffFilter = !m.canManageAllAppointments ? (m.staffId ?? NONE) : q.staffId;
-    const staff = await this.prisma.staffProfile.findMany({ where: { businessId, ...(staffFilter ? { id: staffFilter } : {}) }, select: { id: true, displayName: true, customHours: true, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
+    const [business, staff] = await Promise.all([this.prisma.business.findUniqueOrThrow({ where: { id: businessId } }), this.prisma.staffProfile.findMany({ where: { businessId, ...(staffFilter ? { id: staffFilter } : {}) }, select: { id: true, displayName: true, customHours: true, isActive: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] })]);
     const fromInstant = DateTime.fromISO(q.from, { zone: business.timezone }).toJSDate();
     const toInstant = DateTime.fromISO(to, { zone: business.timezone }).plus({ days: 1 }).toJSDate();
     const [appointments, windows] = await Promise.all([
-      this.prisma.appointment.findMany({ where: { businessId, ...staffScope(m), ...(staffFilter ? { staffId: staffFilter } : {}), startsAt: { lt: toInstant }, endsAt: { gt: fromInstant } }, include: appointmentInclude, orderBy: { startsAt: 'asc' }, take: 2000 }),
+      this.prisma.appointment.findMany({ where: { businessId, ...staffScope(m), ...(staffFilter ? { staffId: staffFilter } : {}), startsAt: { lt: toInstant }, endsAt: { gt: fromInstant } }, include: appointmentInclude, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }], take: 2000 }),
       this.availability.workingWindows(business, staff.filter((s) => s.isActive), q.from, to),
     ]);
     return { timezone: business.timezone, from: q.from, to, staff: staff.map(({ id, displayName, isActive }) => ({ id, displayName, isActive })), appointments: appointments.map((a) => this.view(a, m)), windows };
@@ -165,13 +164,23 @@ export class AppointmentsController {
     const since = now.minus({ days: q.days }).startOf('day').toJSDate();
     const ts = new Date();
 
-    const [today, upcoming, pending, statusCounts, revenue, bookedValue, trend] = await Promise.all([
-      this.prisma.appointment.count({ where: { businessId, startsAt: { gte: todayStart, lte: todayEnd }, status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] } } }),
-      this.prisma.appointment.count({ where: { businessId, startsAt: { gt: ts }, status: { in: ['PENDING', 'CONFIRMED'] } } }),
-      this.prisma.appointment.count({ where: { businessId, status: 'PENDING', OR: [{ expiresAt: null }, { expiresAt: { gt: ts } }] } }),
-      this.prisma.appointment.groupBy({ by: ['status'], where: { businessId, startsAt: { gte: since, lte: ts } }, _count: { _all: true } }),
-      this.prisma.appointment.aggregate({ where: { businessId, status: 'COMPLETED', startsAt: { gte: since } }, _sum: { priceCents: true } }),
-      this.prisma.appointment.aggregate({ where: { businessId, status: 'CONFIRMED', startsAt: { gt: ts } }, _sum: { priceCents: true } }),
+    // One pass for the headline figures and one parallel batch for everything: the pool is small (5),
+    // so ten separate queries in two sequential waves queued behind each other.
+    const [[summary], trend, services, staff, customers] = await Promise.all([
+      this.prisma.$queryRaw<{ today: bigint; upcoming: bigint; pending: bigint; completed: bigint; cancelled: bigint; rejected: bigint; noShow: bigint; confirmedPast: bigint; revenue: bigint; booked: bigint }[]>`
+        SELECT
+          count(*) FILTER (WHERE "startsAt" >= ${todayStart} AND "startsAt" <= ${todayEnd} AND status IN ('PENDING','CONFIRMED','COMPLETED'))::bigint AS today,
+          count(*) FILTER (WHERE "startsAt" > ${ts} AND status IN ('PENDING','CONFIRMED'))::bigint AS upcoming,
+          count(*) FILTER (WHERE status = 'PENDING' AND ("expiresAt" IS NULL OR "expiresAt" > ${ts}))::bigint AS pending,
+          count(*) FILTER (WHERE "startsAt" >= ${since} AND "startsAt" <= ${ts} AND status = 'COMPLETED')::bigint AS completed,
+          count(*) FILTER (WHERE "startsAt" >= ${since} AND "startsAt" <= ${ts} AND status = 'CANCELLED')::bigint AS cancelled,
+          count(*) FILTER (WHERE "startsAt" >= ${since} AND "startsAt" <= ${ts} AND status = 'REJECTED')::bigint AS rejected,
+          count(*) FILTER (WHERE "startsAt" >= ${since} AND "startsAt" <= ${ts} AND status = 'NO_SHOW')::bigint AS "noShow",
+          count(*) FILTER (WHERE "startsAt" >= ${since} AND "startsAt" <= ${ts} AND status = 'CONFIRMED')::bigint AS "confirmedPast",
+          coalesce(sum("priceCents") FILTER (WHERE status = 'COMPLETED' AND "startsAt" >= ${since}), 0)::bigint AS revenue,
+          coalesce(sum("priceCents") FILTER (WHERE status = 'CONFIRMED' AND "startsAt" > ${ts}), 0)::bigint AS booked
+        FROM "Appointment"
+        WHERE "businessId" = ${businessId}::uuid`,
       this.prisma.$queryRaw<{ day: string; count: bigint; revenue: bigint }[]>`
         SELECT to_char(("startsAt" AT TIME ZONE ${tz})::date, 'YYYY-MM-DD') AS day, count(*)::bigint AS count,
                coalesce(sum("priceCents") FILTER (WHERE status = 'COMPLETED'), 0)::bigint AS revenue
@@ -179,9 +188,7 @@ export class AppointmentsController {
         WHERE "businessId" = ${businessId}::uuid AND status IN ('PENDING','CONFIRMED','COMPLETED','NO_SHOW')
           AND "startsAt" >= ${since} AND "startsAt" <= ${todayEnd}
         GROUP BY 1 ORDER BY 1`,
-    ]);
-    // Breakdowns over the same window as the trend: booked = pending, confirmed, completed or no-show.
-    const [services, staff, customers] = await Promise.all([
+      // Breakdowns over the same window as the trend: booked = pending, confirmed, completed or no-show.
       this.prisma.$queryRaw<{ name: string; count: bigint; revenue: bigint }[]>`
         SELECT "serviceName" AS name, count(*)::bigint AS count,
                coalesce(sum("priceCents") FILTER (WHERE status = 'COMPLETED'), 0)::bigint AS revenue
@@ -207,22 +214,21 @@ export class AppointmentsController {
           AND a.status IN ('PENDING','CONFIRMED','COMPLETED','NO_SHOW')
           AND a."startsAt" >= ${since} AND a."startsAt" <= ${todayEnd}`,
     ]);
-    const byStatus = Object.fromEntries(statusCounts.map((s) => [s.status, s._count._all]));
     return {
       currency: business.currency,
       days: q.days,
-      today,
-      upcoming,
-      pending,
+      today: Number(summary.today),
+      upcoming: Number(summary.upcoming),
+      pending: Number(summary.pending),
       period: {
-        completed: byStatus.COMPLETED ?? 0,
-        cancelled: byStatus.CANCELLED ?? 0,
-        rejected: byStatus.REJECTED ?? 0,
-        noShow: byStatus.NO_SHOW ?? 0,
-        confirmedPast: byStatus.CONFIRMED ?? 0,
+        completed: Number(summary.completed),
+        cancelled: Number(summary.cancelled),
+        rejected: Number(summary.rejected),
+        noShow: Number(summary.noShow),
+        confirmedPast: Number(summary.confirmedPast),
       },
-      revenueCents: revenue._sum.priceCents ?? 0,
-      upcomingBookedCents: bookedValue._sum.priceCents ?? 0,
+      revenueCents: Number(summary.revenue),
+      upcomingBookedCents: Number(summary.booked),
       trend: trend.map((t) => ({ day: t.day, count: Number(t.count), revenueCents: Number(t.revenue) })),
       topServices: services.map((x) => ({ name: x.name, count: Number(x.count), revenueCents: Number(x.revenue) })),
       staff: staff.map((x) => ({ id: x.id, name: x.name, booked: Number(x.booked), completed: Number(x.completed), noShow: Number(x.noShow), revenueCents: Number(x.revenue) })),

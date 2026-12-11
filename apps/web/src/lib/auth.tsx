@@ -1,5 +1,5 @@
 import type { CurrentUser, Membership } from '@slotter/shared'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router'
 import { Spinner } from '../components/ui/Feedback'
@@ -9,6 +9,13 @@ export const meKey = ['me'] as const
 
 async function fetchMe(): Promise<CurrentUser | null> {
   try {
+    // 200 with { user: null } when signed out, so a visitor's page load logs no failed request.
+    return (await get<{ user: CurrentUser | null }>('/auth/session')).user
+  } catch (e) {
+    // An API deployed before this endpoint existed: fall back to /auth/me (401 = signed out).
+    if (!(e instanceof ApiError && e.status === 404)) throw e
+  }
+  try {
     return await get<CurrentUser>('/auth/me')
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return null
@@ -16,8 +23,10 @@ async function fetchMe(): Promise<CurrentUser | null> {
   }
 }
 
+export const meQuery = queryOptions({ queryKey: meKey, queryFn: fetchMe, staleTime: 60_000, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 })
+
 export function useMe() {
-  return useQuery({ queryKey: meKey, queryFn: fetchMe, staleTime: 60_000, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 })
+  return useQuery(meQuery)
 }
 
 export function useSignOut() {

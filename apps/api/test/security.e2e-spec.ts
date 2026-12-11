@@ -26,6 +26,21 @@ describe('authentication', () => {
     expect((await u.client.get('/api/v1/auth/me')).body.id).toBe(u.id);
   });
 
+  it('reports the session without failing when signed out', async () => {
+    const u = await newUser('Sessa');
+    const signedIn = await u.client.get('/api/v1/auth/session');
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body.user).toMatchObject({ id: u.id, email: u.email });
+    expect(signedIn.body.user.passwordHash).toBeUndefined();
+    await u.client.post('/api/v1/auth/logout');
+    const signedOut = await u.client.get('/api/v1/auth/session');
+    expect(signedOut.status).toBe(200);
+    expect(signedOut.body).toEqual({ user: null });
+    const anonymous = await request((await getApp()).getHttpServer()).get('/api/v1/auth/session');
+    expect(anonymous.status).toBe(200);
+    expect(anonymous.body).toEqual({ user: null });
+  });
+
   it('rejects duplicate e-mails, wrong passwords and weak passwords', async () => {
     const u = await newUser();
     const c = new Client((await getApp()).getHttpServer());

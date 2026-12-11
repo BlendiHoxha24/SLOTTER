@@ -1,9 +1,10 @@
 import type { AppointmentDto, AppointmentEventDto, AppointmentStatus, CategoryDto, Paged } from '@slotter/shared'
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { useToast } from '../../components/ui/Toast'
 import { errorMessage, get, qs } from '../../lib/api'
 import { meKey } from '../../lib/auth'
+import { bizKey, businessDetailQuery, manageBase, statsQuery } from './queries'
 
 // ---------- Response shapes of the /manage/:businessId endpoints ----------
 
@@ -65,7 +66,7 @@ export interface Stats {
   customers: { total: number; new: number }
 }
 
-type StatsResponse = Omit<Stats, 'topServices' | 'staff' | 'customers' | 'trend'> &
+export type StatsResponse = Omit<Stats, 'topServices' | 'staff' | 'customers' | 'trend'> &
   Partial<Pick<Stats, 'topServices' | 'staff' | 'customers'>> & { trend: { day: string; count: number; revenueCents?: number }[] }
 
 export interface StaffAccount {
@@ -211,26 +212,24 @@ export interface IntegrationsData {
 
 // ---------- Query keys and hooks ----------
 
-/** Every business query key starts with ['biz', businessId], so a mutation can refresh them all. */
-export const bizKey = (id: string, ...rest: unknown[]): QueryKey => ['biz', id, ...rest]
+export { bizKey }
 
 export function useBizId(): string {
   const { businessId } = useParams()
   return businessId ?? ''
 }
 
-const base = (id: string) => `/manage/${id}`
+const base = manageBase
 
 export function useBusiness() {
   const id = useBizId()
-  return useQuery({ queryKey: bizKey(id, 'detail'), queryFn: ({ signal }) => get<BusinessDetail>(base(id), signal), enabled: Boolean(id) })
+  return useQuery({ ...businessDetailQuery(id), enabled: Boolean(id) })
 }
 
 export function useStats(days: number, enabled = true) {
   const id = useBizId()
   return useQuery({
-    queryKey: bizKey(id, 'stats', days),
-    queryFn: ({ signal }) => get<StatsResponse>(`${base(id)}/stats?days=${days}`, signal),
+    ...statsQuery(id, days),
     // Fills the breakdowns an older API does not send yet (the web can deploy before the API).
     select: (s): Stats => ({ ...s, topServices: s.topServices ?? [], staff: s.staff ?? [], customers: s.customers ?? { total: 0, new: 0 }, trend: s.trend.map((p) => ({ ...p, revenueCents: p.revenueCents ?? 0 })) }),
     enabled,

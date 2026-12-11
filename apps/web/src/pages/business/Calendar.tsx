@@ -280,24 +280,33 @@ function TimeGrid({ data, days, view, zone, today, onOpen, onDay }: { data: Cale
                 {hours.map((h) => (
                   <div key={h} aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-[rgb(70_52_34/0.08)]" style={{ top: y(h * 60) }} />
                 ))}
-                {appts.map((p) => (
+                {appts.map((p) => {
+                  const height = Math.max(22, y(p.bottom) - y(p.top) - 2)
+                  // One text line tall: show the customer next to the time instead of on a hidden line.
+                  const oneLine = height < 34
+                  return (
                   <button
                     key={p.a.id}
                     type="button"
                     onClick={() => onOpen(p.a.id)}
-                    className={cn('absolute overflow-hidden rounded-[8px] border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight shadow-[var(--shadow-raised-sm)] hover:z-10 focus-visible:z-10', STATUS_BLOCK[p.a.status])}
-                    style={{ top: y(p.top) + 1, height: Math.max(22, y(p.bottom) - y(p.top) - 2), left: `calc(${(p.lane / p.lanes) * 100}% + 2px)`, width: `calc(${100 / p.lanes}% - 4px)` }}
+                    title={`${p.a.customerName} · ${p.a.serviceName} · ${t(`common.status.${p.a.status}`)}`}
+                    // Column wrap: lines that do not fit the block's height move to a hidden second
+                    // column, so a short appointment shows whole lines instead of a half-cut one.
+                    className={cn('absolute flex flex-col flex-wrap content-start gap-x-4 overflow-hidden rounded-[8px] border-l-[3px] px-1.5 py-1 text-left text-xs leading-tight shadow-[var(--shadow-raised-sm)] hover:z-10 focus-visible:z-10 [&>span]:w-full', STATUS_BLOCK[p.a.status])}
+                    style={{ top: y(p.top) + 1, height, left: `calc(${(p.lane / p.lanes) * 100}% + 2px)`, width: `calc(${100 / p.lanes}% - 4px)` }}
                   >
-                    <span className="tabular block font-semibold">
+                    <span className={cn('tabular block font-semibold', oneLine && 'truncate')}>
                       {DateTime.fromISO(p.a.startsAt, { zone }).toFormat('HH:mm')}
                       <span className="sr-only">–{DateTime.fromISO(p.a.endsAt, { zone }).toFormat('HH:mm')},</span>
+                      {oneLine && <span className="font-normal text-ink"> {p.a.customerName}</span>}
                     </span>
-                    <span className="block truncate text-ink">{p.a.customerName}</span>
+                    {!oneLine && <span className="block truncate text-ink">{p.a.customerName}</span>}
                     <span className="block truncate text-ink-soft">{p.a.serviceName}</span>
                     {view === 'week' && data.staff.length > 1 ? <span className="block truncate text-ink-muted">{p.a.staffName}</span> : <span className="sr-only">{p.a.staffName}</span>}
                     <span className="block truncate font-medium">{t(`common.status.${p.a.status}`)}</span>
                   </button>
-                ))}
+                  )
+                })}
               </div>
             )
           })}

@@ -26,7 +26,41 @@ async function ensureCsrf() {
 
 type Body = Record<string, unknown> | unknown[] | FormData | undefined
 
+// ---------- Slow-request signal ----------
+// The API runs on a free instance that sleeps when idle; the first request after a quiet period waits
+// while it starts. When any request has been waiting longer than SLOW_MS, the app says so (see
+// SlowServerNotice) instead of showing an unexplained spinner. It only reports real waiting.
+const SLOW_MS = 4000
+let slowCount = 0
+const slowListeners = new Set<() => void>()
+function addSlow(delta: number) {
+  const was = slowCount > 0
+  slowCount += delta
+  if (was !== slowCount > 0) for (const l of slowListeners) l()
+}
+export const slowRequests = {
+  subscribe(l: () => void) {
+    slowListeners.add(l)
+    return () => void slowListeners.delete(l)
+  },
+  isSlow: () => slowCount > 0,
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: Body; signal?: AbortSignal } = {}): Promise<T> {
+  let slow = false
+  const timer = setTimeout(() => {
+    slow = true
+    addSlow(1)
+  }, SLOW_MS)
+  try {
+    return await request<T>(path, init)
+  } finally {
+    clearTimeout(timer)
+    if (slow) addSlow(-1)
+  }
+}
+
+async function request<T>(path: string, init: { method?: string; body?: Body; signal?: AbortSignal }): Promise<T> {
   const method = init.method ?? 'GET'
   const headers: Record<string, string> = { accept: 'application/json' }
   if (method !== 'GET') {

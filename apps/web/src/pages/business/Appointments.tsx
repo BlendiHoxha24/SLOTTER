@@ -79,7 +79,7 @@ export default function Appointments() {
 
       <form
         role="search"
-        className="surface grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr]"
+        className="surface grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,2fr)_repeat(4,minmax(9.5rem,1fr))]"
         onSubmit={(e) => {
           e.preventDefault()
           set({ q: search.trim() || null })
@@ -117,7 +117,7 @@ export default function Appointments() {
           <div />
         )}
         {filtered && (
-          <div className="sm:col-span-2 lg:col-span-5">
+          <div className="sm:col-span-2 xl:col-span-5">
             <Button
               size="sm"
               variant="ghost"
@@ -145,8 +145,8 @@ export default function Appointments() {
           <p className="tabular mb-2 text-sm text-ink-muted" aria-live="polite">
             {t('business.appointments.count', { n: list.data.total })}
           </p>
-          {/* Desktop table */}
-          <div className="surface hidden overflow-hidden p-0 md:block">
+          {/* Desktop table: from xl up, where the dashboard sidebar still leaves room for six columns */}
+          <div className="surface hidden overflow-x-auto p-0 xl:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">{t('business.appointments.title')}</caption>
               <thead className="border-b border-[rgb(70_52_34/0.1)] text-ink-muted">
@@ -184,7 +184,7 @@ export default function Appointments() {
                       </button>
                       {a.customerEmail && <span className="block text-xs text-ink-muted">{a.customerEmail}</span>}
                     </td>
-                    <td className="px-4 py-3 text-ink-soft">{a.serviceName}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-ink-soft">{a.serviceName}</td>
                     <td className="px-4 py-3 text-ink-soft">{a.staffName}</td>
                     <td className="tabular px-4 py-3 text-right text-ink-soft">{money(a.priceCents, a.currency)}</td>
                     <td className="px-4 py-3">
@@ -195,8 +195,8 @@ export default function Appointments() {
               </tbody>
             </table>
           </div>
-          {/* Mobile cards */}
-          <div className="flex flex-col gap-2 md:hidden">
+          {/* Cards below xl */}
+          <div className="flex flex-col gap-2 xl:hidden">
             {list.data.items.map((a) => (
               <AppointmentItem key={a.id} a={a} onOpen={appt.open} />
             ))}

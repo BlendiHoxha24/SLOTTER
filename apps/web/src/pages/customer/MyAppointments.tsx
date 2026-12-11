@@ -6,16 +6,15 @@ import { Link, useSearchParams } from 'react-router'
 import { ButtonLink } from '../../components/ui/Button'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../../components/ui/Feedback'
 import { t } from '../../i18n'
-import { get } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { dateTime, inZone, time } from '../../lib/format'
 
-type Scope = 'upcoming' | 'past'
+import { myAppointmentsQuery, scopeFrom } from './queries'
 
 export default function MyAppointments() {
   const [params, setParams] = useSearchParams()
-  const scope: Scope = params.get('scope') === 'past' ? 'past' : 'upcoming'
-  const list = useQuery({ queryKey: ['appointments', 'mine', scope], queryFn: ({ signal }) => get<AppointmentDto[]>(`/me/appointments?scope=${scope}`, signal) })
+  const scope = scopeFrom(params)
+  const list = useQuery(myAppointmentsQuery(scope))
 
   useEffect(() => {
     document.title = `${t('customer.list.title')} · SLOTTER`

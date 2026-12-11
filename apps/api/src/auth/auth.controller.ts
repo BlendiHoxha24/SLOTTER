@@ -37,6 +37,15 @@ export class AuthController {
     clearSessionCookie(res);
   }
 
+  /**
+   * The current session for the web app: `{ user: null }` (200) when signed out, so a visitor's page
+   * load does not produce a failed request. `/me` keeps answering 401 for API clients.
+   */
+  @Get('session')
+  async session(@Req() req: Request) {
+    return { user: req.user ? await this.auth.me(req.user.id) : null };
+  }
+
   @Get('me')
   @UseGuards(AuthGuard)
   me(@CurrentUser() user: AuthUser) {

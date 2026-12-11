@@ -20,16 +20,22 @@ export default function Overview() {
   const membership = useMembership()
   const business = useBusiness()
   const appt = useApptParam()
+  const owner = membership?.role === 'OWNER'
+  // Fixed at mount so the query key stays stable between renders.
+  const [now] = useState(() => new Date().toISOString())
+  // The owner's figures and upcoming list do not depend on the business record: request them
+  // together with it instead of after it (OwnerOverview reads the same cache entries).
+  useStats(30, owner)
+  useAppointments({ from: now, pageSize: 40 }, owner)
 
   if (business.isPending) return <Spinner />
   if (business.isError) return <ErrorState error={business.error} onRetry={() => void business.refetch()} />
   const b = business.data
-  const owner = membership?.role === 'OWNER'
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={owner ? t('business.overview.title') : t('business.overview.yourDayTitle')} lead={owner ? t('business.overview.lead') : t('business.overview.yourDayLead')} />
-      {owner ? <OwnerOverview b={b} onOpen={appt.open} /> : <YourDay zone={b.timezone} onOpen={appt.open} />}
+      {owner ? <OwnerOverview b={b} now={now} onOpen={appt.open} /> : <YourDay zone={b.timezone} onOpen={appt.open} />}
       <AppointmentDrawer id={appt.id} onClose={appt.close} />
     </div>
   )
@@ -43,11 +49,9 @@ const STEPS: { key: keyof BusinessChecklist; label: MessageKey; path: string }[]
   { key: 'hours', label: 'business.overview.steps.hours', path: 'schedule' },
 ]
 
-function OwnerOverview({ b, onOpen }: { b: BusinessDetail; onOpen: (id: string) => void }) {
+function OwnerOverview({ b, now, onOpen }: { b: BusinessDetail; now: string; onOpen: (id: string) => void }) {
   const [days, setDays] = useState(30)
   const stats = useStats(days)
-  // Fixed at mount so the query key stays stable between renders.
-  const [now] = useState(() => new Date().toISOString())
   const upcoming = useAppointments({ from: now, pageSize: 40 })
   const nextItems = (upcoming.data?.items ?? []).filter((a) => a.status === 'PENDING' || a.status === 'CONFIRMED').slice(0, 5)
   return (

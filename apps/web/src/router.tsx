@@ -1,6 +1,12 @@
+import type { CurrentUser } from '@slotter/shared'
+import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query'
 import type { ComponentType } from 'react'
-import { createBrowserRouter, type RouteObject } from 'react-router'
-import { RequireAdmin, RequireAuth } from './lib/auth'
+import { createBrowserRouter, type LoaderFunctionArgs, type RouteObject } from 'react-router'
+import { meQuery, RequireAdmin, RequireAuth } from './lib/auth'
+import { queryClient } from './lib/queryClient'
+import { businessDetailQuery, statsQuery } from './pages/business/queries'
+import { myAppointmentsQuery, notificationsQuery, scopeFrom } from './pages/customer/queries'
+import { categoriesQuery, discoverParams, discoverQuery, featuredQuery, publicBusinessQuery } from './pages/public/queries'
 import { PublicLayout } from './components/layout/PublicLayout'
 import { RouteError } from './pages/RouteError'
 
@@ -22,17 +28,58 @@ const authed = (load: () => Promise<{ default: ComponentType }>): Pick<RouteObje
   },
 })
 
+// ---------- Prefetching ----------
+// React Router calls a route's static `loader` in parallel with its `lazy` page code. These loaders
+// start the page's requests in the shared query cache and return at once, without awaiting them: the
+// page still renders its own loading, error and empty states, but its data is already on the way
+// instead of waiting for the page's code to download first. prefetchQuery skips fresh cache entries.
+
+// Each argument is a queryOptions() object shared with the page's hook; their data types differ.
+const prefetch = (...queries: { queryKey: QueryKey }[]) => {
+  for (const q of queries) void queryClient.prefetchQuery(q as FetchQueryOptions)
+  return null
+}
+
+/** Runs `then` once the session is known, only for a signed-in user (never sends requests that would be 401). */
+const whenSignedIn = (then: (me: CurrentUser) => void) => {
+  void queryClient.ensureQueryData(meQuery).then((me) => me && then(me), () => undefined)
+  return null
+}
+
+const searchOf = ({ request }: LoaderFunctionArgs) => new URL(request.url).searchParams
+
+const loaders = {
+  root: () => prefetch(meQuery),
+  home: () => prefetch(categoriesQuery, featuredQuery),
+  discover: (a: LoaderFunctionArgs) => prefetch(categoriesQuery, discoverQuery(discoverParams(searchOf(a)))),
+  business: ({ params }: LoaderFunctionArgs) => prefetch(publicBusinessQuery(params.slug ?? '')),
+  myAppointments: (a: LoaderFunctionArgs) => whenSignedIn(() => prefetch(myAppointmentsQuery(scopeFrom(searchOf(a))))),
+  notifications: () => whenSignedIn(() => prefetch(notificationsQuery)),
+  biz: ({ params }: LoaderFunctionArgs) =>
+    whenSignedIn((me) => {
+      if (me.memberships.some((m) => m.businessId === params.businessId)) prefetch(businessDetailQuery(params.businessId!))
+    }),
+  // The overview's default period; only owners may read figures.
+  overview: ({ params }: LoaderFunctionArgs) =>
+    whenSignedIn((me) => {
+      if (me.memberships.some((m) => m.businessId === params.businessId && m.role === 'OWNER')) prefetch(statsQuery(params.businessId!, 30))
+    }),
+}
+
 export const routes: RouteObject[] = [
   {
     errorElement: <RouteError />,
+    // The prefetch loaders return at once; nothing to show while the first page's code loads.
+    HydrateFallback: () => null,
+    loader: loaders.root,
     children: [
       {
         Component: PublicLayout,
         children: [
-          { index: true, ...page(() => import('./pages/public/Home')) },
-          { path: 'discover', ...page(() => import('./pages/public/Discover')) },
-          { path: 'b/:slug', ...page(() => import('./pages/public/BusinessPage')) },
-          { path: 'b/:slug/book', ...page(() => import('./pages/public/Book')) },
+          { index: true, loader: loaders.home, ...page(() => import('./pages/public/Home')) },
+          { path: 'discover', loader: loaders.discover, ...page(() => import('./pages/public/Discover')) },
+          { path: 'b/:slug', loader: loaders.business, ...page(() => import('./pages/public/BusinessPage')) },
+          { path: 'b/:slug/book', loader: loaders.business, ...page(() => import('./pages/public/Book')) },
           { path: 'for-business', ...page(() => import('./pages/public/ForBusiness')) },
           { path: 'pricing', ...page(() => import('./pages/public/Pricing')) },
           { path: 'faq', ...page(() => import('./pages/public/Faq')) },
@@ -43,19 +90,20 @@ export const routes: RouteObject[] = [
           { path: 'forgot-password', ...page(() => import('./pages/auth/ForgotPassword')) },
           { path: 'reset-password', ...page(() => import('./pages/auth/ResetPassword')) },
           { path: 'invite', ...page(() => import('./pages/auth/Invite')) },
-          { path: 'me', ...authed(() => import('./pages/customer/MyAppointments')) },
+          { path: 'me', loader: loaders.myAppointments, ...authed(() => import('./pages/customer/MyAppointments')) },
           { path: 'me/appointments/:id', ...authed(() => import('./pages/customer/AppointmentDetail')) },
           { path: 'me/profile', ...authed(() => import('./pages/customer/Profile')) },
-          { path: 'notifications', ...authed(() => import('./pages/customer/Notifications')) },
+          { path: 'notifications', loader: loaders.notifications, ...authed(() => import('./pages/customer/Notifications')) },
           { path: 'onboarding', ...authed(() => import('./pages/onboarding/Onboarding')) },
           { path: '*', ...page(() => import('./pages/public/NotFound')) },
         ],
       },
       {
         path: 'biz/:businessId',
+        loader: loaders.biz,
         ...authed(() => import('./pages/business/BizLayout')),
         children: [
-          { index: true, ...page(() => import('./pages/business/Overview')) },
+          { index: true, loader: loaders.overview, ...page(() => import('./pages/business/Overview')) },
           { path: 'calendar', ...page(() => import('./pages/business/Calendar')) },
           { path: 'appointments', ...page(() => import('./pages/business/Appointments')) },
           { path: 'staff', ...page(() => import('./pages/business/Staff')) },

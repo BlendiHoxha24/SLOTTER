@@ -46,7 +46,7 @@ resolved them are recorded.
 | Database engineer | Integrity under concurrency, history | PostgreSQL exclusion constraints (`btree_gist`) on staff and resource time ranges; price/duration snapshots on appointments; soft-delete for services |
 | Security engineer | Cross-tenant access, sessions, tokens | Every tenant route passes `BusinessAccessGuard`; every query filters by `businessId`; opaque DB sessions in httpOnly cookies; CSRF double-submit; AES-256-GCM for OAuth tokens |
 | QA engineer | The 20 critical scheduling cases, concurrency | Pure scheduling engine unit-tested; DB-level integration tests against real PostgreSQL 17 (embedded) including parallel bookings |
-| DevOps engineer | Free hosting, migrations, health | Render free + Neon free + Netlify free; `prisma migrate deploy` on start; `/api/v1/health` checks the DB |
+| DevOps engineer | Free hosting, migrations, health | Render free + Neon free + Netlify free; `dist/database/release.js` on start (runs `prisma migrate deploy` only when a migration is pending); `/api/v1/health` checks the DB |
 | Integration engineer | Gmail/Calendar must stay optional | Integrations are off unless `GOOGLE_CLIENT_ID/SECRET` are set; failures recorded per delivery, never shown as success; `.ics` download always available |
 
 Resolved disagreements:

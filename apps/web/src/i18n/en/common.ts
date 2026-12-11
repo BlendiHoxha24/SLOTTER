@@ -1,5 +1,9 @@
 export const common = {
   appName: 'SLOTTER',
+  slowServer: {
+    title: 'Waking up the server',
+    body: 'On the free hosting plan the first request after a quiet period can take up to a minute. Your data is on its way.',
+  },
   tagline: 'Appointments, shaped around real time.',
   nav: {
     discover: 'Find a business',

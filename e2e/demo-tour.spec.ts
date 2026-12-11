@@ -118,6 +118,11 @@ test('customer sees their history, books and cancels', async ({ page }) => {
   await page.goto('/b/rugova-spa-massage')
   await page.getByRole('link', { name: 'Book: Back & neck', exact: true }).click()
   await page.getByRole('button', { name: /Anyone available/ }).click()
+  // Start from the day after the first one shown (normally today): a booking inside the business's
+  // change window could not be cancelled online, so the test would depend on the time of day.
+  const strip = page.getByRole('radiogroup', { name: 'Choose a day' }).getByRole('radio')
+  await expect(strip.first()).toBeVisible({ timeout: 60_000 })
+  await strip.nth((await strip.evaluateAll((els) => els.findIndex((e) => e.getAttribute('aria-checked') === 'true'))) + 1).click()
   let slot = null
   for (let i = 0; i < 14 && !slot; i++) {
     const slots = page.getByRole('radiogroup', { name: 'Time' }).getByRole('radio')

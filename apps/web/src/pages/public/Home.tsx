@@ -45,7 +45,7 @@ function Hero() {
             <span className="sr-only">{t('site.home.searchLabel')}</span>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('site.home.searchPlaceholder')} className="min-h-11 w-full bg-transparent text-ink outline-none placeholder:text-ink-muted" maxLength={80} />
           </label>
-          <label className="flex items-center gap-2 border-t border-[rgb(70_52_34/0.1)] px-3 sm:w-44 sm:border-l sm:border-t-0">
+          <label className="flex items-center gap-2 border-t border-[rgb(70_52_34/0.1)] px-3 sm:w-36 sm:border-l xl:w-44 sm:border-t-0">
             <span className="sr-only">{t('site.home.cityLabel')}</span>
             <input value={city} onChange={(e) => setCity(e.target.value)} placeholder={t('site.home.cityPlaceholder')} className="min-h-11 w-full bg-transparent text-ink outline-none placeholder:text-ink-muted" maxLength={80} />
           </label>
